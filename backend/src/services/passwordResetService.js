@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const { getClient } = require('../config/db');
+const { withTransaction } = require('../config/transaction');
 const audit = require('./auditService');
 const { AppError, NotFoundError, ForbiddenError } = require('../errors/AppError');
 
@@ -29,20 +29,6 @@ function urlRecuperacao(token) {
   return url.toString();
 }
 
-async function transacao(fn) {
-  const client = await getClient();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw error;
-  } finally {
-    client.release();
-  }
-}
 
 function eventoBase(ator, empresaId, contexto) {
   return {
@@ -70,7 +56,7 @@ async function solicitar({ empresaId, usuarioId, ator, contexto = {} }, enviarEm
   const expiraEm = new Date(Date.now() + EXPIRACAO_MS);
   const link = urlRecuperacao(token);
 
-  const solicitacao = await transacao(async (client) => {
+  const solicitacao = await withTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT u.id,u.email,u.papel,u.ativo,u.empresa_id,e.excluida_em,e.tipo
        FROM usuarios u JOIN empresas e ON e.id=u.empresa_id
@@ -114,7 +100,7 @@ async function solicitar({ empresaId, usuarioId, ator, contexto = {} }, enviarEm
   try {
     await enviarEmail({ destinatario: solicitacao.destinatario, urlRecuperacao: link });
   } catch {
-    await transacao(async (client) => {
+    await withTransaction(async (client) => {
       await client.query(
         `UPDATE password_reset_solicitacoes SET entrega='falhou',invalidado_em=COALESCE(invalidado_em,now())
          WHERE id=$1`,
@@ -131,7 +117,7 @@ async function solicitar({ empresaId, usuarioId, ator, contexto = {} }, enviarEm
     throw new AppError('Não foi possível entregar o e-mail de recuperação.', 502, 'EMAIL_NAO_ENTREGUE');
   }
 
-  await transacao(async (client) => {
+  await withTransaction(async (client) => {
     await client.query("UPDATE password_reset_solicitacoes SET entrega='aceita' WHERE id=$1 AND entrega='pendente'", [solicitacao.id]);
     await audit.registrar(client, contexto, {
       ...eventoBase(ator, empresaId),
@@ -146,7 +132,7 @@ async function solicitar({ empresaId, usuarioId, ator, contexto = {} }, enviarEm
 async function consumir({ token, novaSenha, contexto = {} }) {
   const tokenHash = hashToken(token);
   const novoHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
-  return transacao(async (client) => {
+  return withTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT r.*,u.ativo,u.papel,e.excluida_em
        FROM password_reset_solicitacoes r

@@ -196,11 +196,6 @@ const Empresas = {
     if (typeof EmpresaDetalhes !== 'undefined') EmpresaDetalhes.abrir(id);
   },
 
-  fecharDrawer() {
-    const backdrop = document.getElementById('slide-over-backdrop');
-    if (backdrop) backdrop.classList.remove('active');
-  },
-
   confirmarExclusao(id, nome) {
     this.empresaExcluindoId = id;
     this.empresaExcluindoNome = nome;
@@ -343,8 +338,6 @@ const Empresas = {
   iniciarAuditoria(id) {
     if (typeof EmpresaDetalhes !== 'undefined') EmpresaDetalhes.abrir(id, 'auditoria');
   },
-
-  toggleMenuAcoes() {},
 
   escapeHtml(value) {
     const div = document.createElement('div');

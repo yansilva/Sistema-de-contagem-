@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { query } = require('../config/db');
-const { transacao, registrar } = require('../services/plataformaService');
+const { registrar } = require('../services/plataformaService');
+const { withTransaction } = require('../config/transaction');
 const auditService = require('../services/auditService');
 const { AppError, NotFoundError, ConflictError } = require('../errors/AppError');
 
@@ -23,7 +24,7 @@ async function revogar(client, id) {
 }
 async function atualizar(req,res,next) {
   try {
-    const empresa = await transacao(async client => {
+    const empresa = await withTransaction(async client => {
       const antes = await bloquear(client,req.params.id);
       proteger(antes,req);
       if (antes.excluida_em) throw new AppError('Empresa excluída não pode ser editada.',409);
@@ -46,7 +47,7 @@ async function atualizar(req,res,next) {
 }
 async function alterarStatus(req,res,next) {
   try {
-    const empresa = await transacao(async client=>{
+    const empresa = await withTransaction(async client=>{
       const antes=await bloquear(client,req.params.id);
       proteger(antes,req);
       if(antes.excluida_em) throw new AppError('Empresa excluída não pode ser reativada.',409);
@@ -64,7 +65,7 @@ async function alterarStatus(req,res,next) {
 }
 async function excluirEmpresa(req,res,next) {
   try {
-    const empresa=await transacao(async client=>{
+    const empresa=await withTransaction(async client=>{
       const antes=await bloquear(client,req.params.id);
       proteger(antes,req);
       if(req.body.nomeConfirmacao!==antes.nome.trim()) throw new AppError('Digite exatamente o nome da empresa.',400,'CONFIRMACAO_INVALIDA');
@@ -96,7 +97,7 @@ function impersonarEmpresa(req,res) {
 async function definirSenhaTemporaria(req,res,next) {
   try {
     const senhaHash = await bcrypt.hash(req.body.novaSenhaTemporaria, SALT_ROUNDS);
-    const usuario = await transacao(async client => {
+    const usuario = await withTransaction(async client => {
       const { rows } = await client.query(
         `SELECT u.id,u.nome,u.email,u.papel,u.ativo,u.empresa_id,e.tipo,e.excluida_em
          FROM usuarios u JOIN empresas e ON e.id=u.empresa_id

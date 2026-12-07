@@ -417,11 +417,6 @@ const Auth = {
     const avatarEl = document.getElementById('topbar-avatar');
     const nomeEl = document.getElementById('topbar-user-name');
     const btnBackoffice = document.getElementById('btn-nav-backoffice');
-    const btnNovaEmpresa = document.getElementById('btn-nova-empresa');
-    // Super Admin: "Nova empresa" e "Empresas" ficam só no console (cabeçalho, KPI, barra lateral); sem duplicar na topbar
-    if (btnNovaEmpresa) btnNovaEmpresa.style.display = 'none';
-    const btnListarEmpresas = document.getElementById('btn-listar-empresas');
-    if (btnListarEmpresas) btnListarEmpresas.style.display = 'none';
 
     if (this.usuario) {
       const iniciais = (this.usuario.nome || 'U')

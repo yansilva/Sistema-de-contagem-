@@ -51,14 +51,16 @@ async function excelContagem(req, res, next) {
 
     // Gerar Excel
     const data = contagem.rows[0].finalizado_em || new Date();
-    const buffer = await gerarExcelContagem(itens.rows, data);
+    const buffer = await gerarExcelContagem(itens.rows);
 
-    // Formatar nome do arquivo
-    const d = new Date(data);
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const aaaa = d.getFullYear();
-    const nomeArquivo = `diferenca_estoque_${dd}_${mm}_${aaaa}.xlsx`;
+    // Nome do arquivo com a data de São Paulo (na Vercel o servidor roda em UTC)
+    const dataLocal = new Date(data).toLocaleDateString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    }).replace(/\//g, '_');
+    const nomeArquivo = `diferenca_estoque_${dataLocal}.xlsx`;
 
     res.setHeader(
       'Content-Type',

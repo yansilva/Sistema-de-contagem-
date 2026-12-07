@@ -1839,6 +1839,24 @@ button.kpi-card .kpi-value { display: block; }
 .contagem-aviso-estoque-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .dica-finalizar[hidden] { display: none; }
 
+/* Aviso dentro da janela do produtor: já havia itens contados (talvez por outra pessoa) */
+.contagem-aviso-existente {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--cor-aviso-border);
+  border-left: 4px solid var(--cor-aviso);
+  border-radius: 8px;
+  background: var(--cor-aviso-bg);
+  color: var(--cor-aviso-texto);
+  font-size: .9rem;
+}
+.contagem-aviso-existente[hidden] { display: none; }
+.contagem-aviso-existente > i { font-size: 1.15rem; margin-top: 1px; }
+.contagem-aviso-existente p { margin: 0; }
+
 
 /* ===== Rodada 9: filtros recolhiveis de Atividades ===== */
 .audit-filters { flex-direction: column; align-items: stretch; gap: 10px; }

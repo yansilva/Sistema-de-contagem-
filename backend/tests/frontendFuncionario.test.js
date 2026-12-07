@@ -101,7 +101,6 @@ describe('Área do funcionário de contagem', () => {
     expect(elements.get('home-administrador').hidden).toBe(true);
     expect(elements.get('screen-backoffice').hidden).toBe(true);
     expect(elements.get('btn-nav-backoffice').style.display).toBe('none');
-    expect(elements.get('btn-nova-empresa').style.display).toBe('none');
     for (const element of elements.values()) if (element.admin) expect(element.hidden).toBe(true);
     const home = html.split('id="home-funcionario"')[1].split('id="home-administrador"')[0];
     // 6 atalhos fixos + o botão Retomar contagem do cartão de contagem em andamento (escondido sem sessão)

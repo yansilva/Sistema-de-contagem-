@@ -96,31 +96,11 @@ const EmpresaDetalhes = {
     return `<button type="button" id="empresa-aba-${id}" class="empresa-detail-tab" role="tab" aria-selected="${ativa}" aria-controls="empresa-detalhes-conteudo" tabindex="${ativa ? '0' : '-1'}" data-click="action-112" data-keydown="empresa-aba-teclado" data-tab="${id}"${rotuloAcessivel}>${label}</button>`;
   },
 
-  /** Rótulos legíveis: usa Rotulos (utils.js) quando existir; o fallback é equivalente. */
-  capitalizar(cod) {
-    const texto = String(cod || '').replace(/_/g, ' ').trim();
-    return texto ? texto.charAt(0).toUpperCase() + texto.slice(1) : '';
-  },
-  rotuloPapel(papel) {
-    if (typeof Rotulos !== 'undefined' && Rotulos.papel) return Rotulos.papel(papel);
-    const mapa = { funcionario: 'Funcionário', administrador: 'Administrador', admin: 'Administrador', gestor: 'Administrador', super_admin: 'Super Admin' };
-    return mapa[papel] || this.capitalizar(papel);
-  },
-  rotuloAcao(acao) {
-    if (typeof Rotulos !== 'undefined' && Rotulos.acaoAuditoria) return Rotulos.acaoAuditoria(acao);
-    if (typeof Atividades !== 'undefined' && Atividades.rotuloAcao) return Atividades.rotuloAcao(acao);
-    return this.capitalizar(acao);
-  },
-  rotuloResultado(resultado) {
-    if (typeof Rotulos !== 'undefined' && Rotulos.resultado) return Rotulos.resultado(resultado);
-    const mapa = { sucesso: 'Sucesso', falha: 'Falha' };
-    return mapa[String(resultado || '').toLowerCase()] || this.capitalizar(resultado);
-  },
-  rotuloStatusContagem(status) {
-    if (typeof Rotulos !== 'undefined' && Rotulos.statusContagem) return Rotulos.statusContagem(status);
-    const mapa = { finalizada: 'Finalizada', em_andamento: 'Em andamento', apagada: 'Apagada' };
-    return mapa[status] || this.capitalizar(status);
-  },
+  /** Rótulos legíveis: vêm de Rotulos (utils.js, sempre carregado antes deste arquivo). */
+  rotuloPapel(papel) { return Rotulos.papel(papel); },
+  rotuloAcao(acao) { return Rotulos.acaoAuditoria(acao); },
+  rotuloResultado(resultado) { return Rotulos.resultado(resultado); },
+  rotuloStatusContagem(status) { return Rotulos.statusContagem(status); },
 
   async mudarAba(aba, { dadosIniciais = null } = {}) {
     if (!this.empresaId) return;

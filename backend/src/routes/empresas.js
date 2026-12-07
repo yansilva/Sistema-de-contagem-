@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const {
-  registrar,
   provisionar,
   listar,
   obterMetricasSaaS,
@@ -19,7 +18,6 @@ const sa = require('../validators/superAdminSchemas');
 const auth = require('../middlewares/auth');
 const { requireSuperAdmin } = require('../middlewares/authorize');
 const validate = require('../middlewares/validate');
-const { loginLimiter } = require('../middlewares/rateLimiter');
 const { registroSchema } = require('../validators/schemas');
 const { recoveryLimiter } = require('../middlewares/rateLimiter');
 const passwordReset = require('../controllers/passwordResetController');
@@ -54,8 +52,6 @@ router.post('/:id/administradores/:usuarioId/recuperacao', auth, requireSuperAdm
 router.post('/:id/administradores/:usuarioId/senha-temporaria', auth, requireSuperAdmin,
   recoveryLimiter, validate(sa.senhaTemporaria), definirSenhaTemporaria);
 
-// POST /api/empresas/registrar — onboarding de nova empresa + primeiro gestor
-router.post('/registrar', loginLimiter, validate(registroSchema), registrar);
 router.post('/', auth, requireSuperAdmin, validate(registroSchema), provisionar);
 
 module.exports = router;

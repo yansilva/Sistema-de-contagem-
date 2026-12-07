@@ -164,23 +164,6 @@
         }
       }
     },
-    "/api/empresas/registrar": {
-      "post": {
-        "summary": "Cadastro de Nova Empresa e Gestor",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/RegisterRequest" }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "Empresa e gestor criados" },
-          "409": { "description": "Email já cadastrado" }
-        }
-      }
-    },
     "/api/produtos": {
       "get": {
         "summary": "Listar Produtos Ativos",
@@ -304,35 +287,6 @@
         "security": [{ "bearerAuth": [] }],
         "responses": {
           "201": { "description": "Contagem iniciada" }
-        }
-      }
-    },
-    "/api/contagens/{id}/fornecedor": {
-      "post": {
-        "summary": "Registrar Contagem de Produtor",
-        "security": [{ "bearerAuth": [] }],
-        "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["fornecedor", "produtos"],
-                "properties": {
-                  "fornecedor": { "type": "string" },
-                  "tem_diferenca": { "type": "boolean" },
-                  "produtos": { "type": "array", "items": { "type": "object" } }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": { "description": "Produtor registrado" },
-          "409": { "description": "Produtor já registrado nesta sessão" }
         }
       }
     },

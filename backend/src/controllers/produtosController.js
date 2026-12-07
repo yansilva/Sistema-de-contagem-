@@ -419,14 +419,15 @@ async function importar(req, res, next) {
       for (const p of produtos) {
         await client.query(
           `INSERT INTO produtos (empresa_id, codigo, nome, fornecedor, estoque_atual, ativo, atualizado_em)
-           VALUES ($1, $2, $3, $4, $5, TRUE, NOW())
+           VALUES ($1, $2, $3, $4, COALESCE($5::int, 0), TRUE, NOW())
            ON CONFLICT (empresa_id, codigo) DO UPDATE SET
              nome = EXCLUDED.nome,
              fornecedor = EXCLUDED.fornecedor,
-             estoque_atual = COALESCE(EXCLUDED.estoque_atual, produtos.estoque_atual),
+             estoque_atual = CASE WHEN $5::int IS NULL THEN produtos.estoque_atual ELSE EXCLUDED.estoque_atual END,
              ativo = TRUE,
              atualizado_em = NOW()`,
-          [req.empresaId, p.codigo.trim(), p.nome.trim(), p.fornecedor.trim(), p.estoque_atual || 0]
+          // estoque_atual ausente = não informado: preserva o saldo de produto existente (novo fica com 0)
+          [req.empresaId, p.codigo.trim(), p.nome.trim(), p.fornecedor.trim(), p.estoque_atual ?? null]
         );
         total++;
       }

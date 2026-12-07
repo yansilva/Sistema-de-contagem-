@@ -8,7 +8,6 @@
     "start": "node src/server.js",
     "predev": "node src/scripts/startLocalDatabase.js",
     "dev": "node --watch src/server.js",
-    "seed": "node src/seed.js",
     "seed:superadmin": "node src/scripts/bootstrapSuperAdmin.js",
     "migrate": "node src/scripts/migrate.js",
     "test": "jest --runInBand",

@@ -259,7 +259,7 @@ integration('Classificação de peças — PostgreSQL isolado', () => {
     const sessaoPersistida=(await mockPool.query('SELECT tem_diferenca FROM contagens WHERE id=$1',[id])).rows[0];expect(sessaoPersistida.tem_diferenca).toBe(false);
     const flags=(await mockPool.query('SELECT tem_diferenca FROM contagem_fornecedores WHERE contagem_id=$1',[id])).rows;expect(flags.every(f=>f.tem_diferenca===false)).toBe(true);
     const logs=(await mockPool.query("SELECT dados_novos,metadados FROM audit_logs WHERE entidade_id=$1 AND acao IN ('contagem_progresso_salvo','contagem_finalizada')",[id])).rows;expect(logs.every(l=>(l.dados_novos?.tipo||l.metadados?.tipo)==='pecas_queijo')).toBe(true);
-    const depois=await itens(id);expect(depois.find(i=>i.produto_id===p2.id).quantidade_contada).toBeNull();expect(depois.find(i=>i.produto_id===p2.id).contado_em).toBeNull();expect(depois.find(i=>i.produto_id===p1.id).contado_em).not.toBeNull();
+    const depois=await itens(id);expect(depois.find(i=>i.produto_id===p2.id).quantidade_contada).toBeNull();expect(depois.find(i=>i.produto_id===p2.id).contado_em).not.toBeNull();expect(depois.find(i=>i.produto_id===p1.id).contado_em).not.toBeNull();
     expect(depois.every(i=>i.diferenca===null&&i.situacao===null)).toBe(true);
     expect((await mockPool.query('SELECT estoque_atual FROM produtos WHERE id=$1',[p1.id])).rows[0].estoque_atual).toBe(17);
     for(const token of [adminToken,funcionarioToken]) {
@@ -288,13 +288,12 @@ integration('Classificação de peças — PostgreSQL isolado', () => {
     }
     const nova=await produto('NOVAPECA',true);expect((await api('put','/api/contagens/'+id+'/salvar-progresso',{fornecedor:'Queijaria',itens:[{produto_id:nova.id,quantidade_contada:null}]})).status).toBe(200);expect((await itens(id)).find(i=>i.produto_id===nova.id).estoque_referencia).toBeNull();
     const empresa2Token=require('../src/config/jwt').gerarAccessToken({id:(await mockPool.query('INSERT INTO usuarios(empresa_id,nome,email,senha_hash,papel) VALUES($1,$2,$3,$4,$5) RETURNING id',[empresa2,'Outro','externo@teste.invalid','hash','funcionario'])).rows[0].id,empresa_id:empresa2,versao_sessao:1});
-    for(const [method,route,body] of [['get','',undefined],['put','/finalizar',undefined],['put','/salvar-progresso',{fornecedor:'Queijaria',itens:[{produto_id:p.id,quantidade_contada:1}]}],['post','/fornecedor',{fornecedor:'Queijaria',produtos:[{codigo:p.codigo,nome:p.nome,quantidade_contada:1}]}]]) expect((await api(method,'/api/contagens/'+id+route,body,empresa2Token)).status).toBe(404);
+    for(const [method,route,body] of [['get','',undefined],['put','/finalizar',undefined],['put','/salvar-progresso',{fornecedor:'Queijaria',itens:[{produto_id:p.id,quantidade_contada:1}]}]]) expect((await api(method,'/api/contagens/'+id+route,body,empresa2Token)).status).toBe(404);
   });
-  it('compatibilidade exige ID e código correspondentes ao mesmo snapshot',async()=>{
-    const p=await produto('COMPAT',true),outro=await produto('COMPAT2',true);const id=await iniciar();
-    const r=await api('post','/api/contagens/'+id+'/fornecedor',{fornecedor:'Queijaria',produtos:[{produto_id:p.id,codigo:outro.codigo,nome:p.nome,quantidade_contada:5}]});expect(r.status).toBe(400);expect(r.body.code).toBe('ITEM_INCOMPATIVEL');
+  it('rota legada POST /fornecedor foi removida',async()=>{
+    const p=await produto('LEGADA',true);const id=await iniciar();
+    expect((await api('post',`/api/contagens/${id}/fornecedor`,{fornecedor:'Queijaria',produtos:[{codigo:p.codigo,nome:p.nome,quantidade_contada:5}]})).status).toBe(404);
     expect((await itens(id)).find(i=>i.produto_id===p.id).quantidade_contada).toBeNull();
-    expect((await api('post','/api/contagens/'+id+'/fornecedor',{fornecedor:'Queijaria',produtos:[{produto_id:p.id,codigo:p.codigo,nome:p.nome,quantidade_contada:null,qty_contagem:7,qty_tiny:100,diferenca:100}]})).status).toBe(201);expect((await itens(id)).find(i=>i.produto_id===p.id).quantidade_contada).toBeNull();
   });
   it('lock da sessão serializa progresso concorrente com finalização',async()=>{
     const p=await produto('LOCK',true);const id=await iniciar();expect((await api('put','/api/contagens/'+id+'/salvar-progresso',{fornecedor:'Queijaria',itens:[{produto_id:p.id,quantidade_contada:2}]})).status).toBe(200);

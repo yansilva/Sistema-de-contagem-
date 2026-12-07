@@ -4,10 +4,9 @@ let ExcelJS;
 /**
  * Gera planilha Excel com diferenças de estoque
  * @param {Array} itens - Array de objetos { fornecedor, codigo, nome, estoque_referencia, quantidade_contada, diferenca }
- * @param {Date|string} data - Data da contagem
  * @returns {Buffer} Buffer do arquivo .xlsx
  */
-async function gerarExcelContagem(itens, _data) {
+async function gerarExcelContagem(itens) {
   ExcelJS = ExcelJS || require('exceljs');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Estoque SaaS';

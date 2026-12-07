@@ -136,7 +136,8 @@ const importarProdutosSchema = {
           codigo: z.string().min(1, 'Código obrigatório').trim(),
           nome: z.string().min(1, 'Nome obrigatório').trim(),
           fornecedor: z.string().min(1, 'Produtor obrigatório').trim(),
-          estoque_atual: z.number().int().optional().default(0)
+          // Sem estoque_atual = "não informado": o servidor preserva o saldo existente (novo produto fica com 0)
+          estoque_atual: z.number().int().optional()
         })
       )
       .min(1, 'O catálogo para importação deve conter pelo menos um produto.')
@@ -209,35 +210,6 @@ const salvarProgressoContagemSchema = {
         }).strict().refine(item => item.quantidade_vencida == null || item.quantidade_vencida === 0 || (item.quantidade_contada !== null && item.quantidade_vencida <= item.quantidade_contada), { message: 'Quantidade vencida deve estar dentro da contagem física', path: ['quantidade_vencida'] })
       )
       .min(1, 'Pelo menos um item deve ser informado.')
-  }).strict()
-};
-
-// Compatibilidade com adicionarFornecedor original
-const adicionarFornecedorSchema = {
-  params: z.object({
-    id: z.guid('ID de contagem inválido')
-  }),
-  body: z.object({
-    fornecedor: z.string().min(1, 'Nome do produtor é obrigatório').trim(),
-    tem_diferenca: z.boolean().default(false),
-    produtos: z
-      .array(
-        z.object({
-          produto_id: z.guid().nullable().optional(),
-          codigo: z.string().min(1, 'Código é obrigatório'),
-          nome: z.string().min(1, 'Nome é obrigatório'),
-          qty_tiny: z.number().int().default(0).optional(),
-          qty_contagem: z
-            .number()
-            .int()
-            .min(0, 'Quantidade contada não pode ser negativa')
-            .nullable().optional(),
-          quantidade_contada: z.number().int().min(0).nullable().optional(),
-          diferenca: z.number().int().default(0).optional(),
-          sem_diferenca: z.boolean().default(true).optional()
-        }).strict()
-      )
-      .min(1, 'Deve conter pelo menos um item para contagem.')
   }).strict()
 };
 
@@ -329,7 +301,6 @@ module.exports = {
   apagarContagensEmAbertoSchema,
   listarContagensQuerySchema,
   salvarProgressoContagemSchema,
-  adicionarFornecedorSchema,
   listarAtividadesQuerySchema,
   exportarAtividadesSchema
 };

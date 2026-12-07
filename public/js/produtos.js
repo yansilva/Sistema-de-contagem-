@@ -354,17 +354,19 @@ const Produtos = {
         for (const row of rows) {
           const keys = Object.keys(row);
           const colCodigo = keys.find((k) => /codigo|código|sku/i.test(k));
-          const colNome = keys.find((k) => /nome|produto|descri/i.test(k));
           const colFornecedor = keys.find((k) => /fornecedor|produtor|marca/i.test(k));
+          // "produto(?!r)": a coluna "Produtor" é o fornecedor, não o nome do produto.
+          const colNome = keys.find((k) => k !== colFornecedor && /nome|produto(?!r)|descri/i.test(k));
           const colEstoque = keys.find((k) => /estoque|saldo|qtd/i.test(k));
 
           const codigo = colCodigo ? String(row[colCodigo]).trim() : '';
           const nome = colNome ? String(row[colNome]).trim() : '';
           const fornecedor = colFornecedor ? String(row[colFornecedor]).trim() : '';
-          const estoque_atual = colEstoque ? parseInt(row[colEstoque], 10) || 0 : 0;
-
           if (codigo && nome && fornecedor) {
-            produtosValidados.push({ codigo, nome, fornecedor, estoque_atual });
+            const produto = { codigo, nome, fornecedor };
+            // Sem coluna de estoque na planilha, a chave não vai: o servidor mantém o saldo de quem já existe.
+            if (colEstoque) produto.estoque_atual = parseInt(row[colEstoque], 10) || 0;
+            produtosValidados.push(produto);
           }
         }
 
@@ -373,9 +375,15 @@ const Produtos = {
           return;
         }
 
+        // Linhas sem código, nome ou fornecedor não entram; o usuário precisa saber antes de confirmar (principalmente em "Substituir").
+        const ignoradas = rows.length - produtosValidados.length;
+        const avisoIgnoradas = ignoradas > 0
+          ? ` ${pluralizar(ignoradas, 'linha foi ignorada', 'linhas foram ignoradas')} por falta de código, nome ou fornecedor.`
+          : '';
+
         const modo = await confirmarAcao({
           titulo: 'Como importar a planilha?',
-          mensagem: `A planilha tem ${produtosValidados.length === 1 ? '1 produto válido' : `${produtosValidados.length} produtos válidos`}. Mesclar atualiza e adiciona produtos sem excluir os outros. Substituir apaga o catálogo atual e usa só a planilha.`,
+          mensagem: `A planilha tem ${produtosValidados.length === 1 ? '1 produto válido' : `${produtosValidados.length} produtos válidos`}.${avisoIgnoradas} Mesclar atualiza e adiciona produtos sem excluir os outros. Substituir apaga o catálogo atual e usa só a planilha.`,
           cancelar: 'Cancelar importação',
           acoes: [
             { rotulo: 'Mesclar com o catálogo atual', valor: 'mesclar', padrao: true },

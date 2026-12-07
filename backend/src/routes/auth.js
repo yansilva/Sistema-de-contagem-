@@ -24,7 +24,8 @@ router.post('/registro', loginLimiter, validate(registroSchema), registro);
 router.post('/login', loginLimiter, validate(loginSchema), loginEmailLimiter, login);
 
 // POST /api/auth/refresh — renovar access token com rotação de refresh token
-router.post('/refresh', loginLimiter, validate(refreshSchema), refresh);
+// Sem loginLimiter: o refresh é automático (a cada token vencido) e o apiLimiter geral de /api já o limita.
+router.post('/refresh', validate(refreshSchema), refresh);
 
 // POST /api/auth/logout — invalidar refresh token
 router.post('/logout', auth, logout);

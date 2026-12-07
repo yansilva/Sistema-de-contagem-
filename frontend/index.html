@@ -76,12 +76,6 @@
       </button>
       <nav class="topbar-menu" id="topbar-menu" aria-label="Menu principal" hidden>
       <!-- Ações da Barra Superior -->
-      <button class="btn btn-ghost btn-sm" id="btn-listar-empresas" style="display:none" data-click="action-86">
-        <i class="ti ti-building-community" aria-hidden="true"></i> Empresas
-      </button>
-      <button class="btn btn-ghost btn-sm" id="btn-nova-empresa" style="display:none" data-click="action-0">
-        <i class="ti ti-building-store" aria-hidden="true"></i> Nova empresa
-      </button>
       <button class="btn btn-ghost btn-sm" id="btn-nav-backoffice" style="display:none" data-click="action-1">
         <i class="ti ti-layout-dashboard" aria-hidden="true"></i> Back-office
       </button>
@@ -778,6 +772,10 @@
           </div>
         </div>
         <!-- Lista de Produtos para Contagem Cega -->
+        <div id="contagem-aviso-existente" class="contagem-aviso-existente" role="status" hidden>
+          <i class="ti ti-users" aria-hidden="true"></i>
+          <p id="contagem-aviso-existente-texto"></p>
+        </div>
         <p id="contagem-quantidade-ajuda" class="contagem-dialog-instruction">Digite 0 quando não houver nenhuma unidade física. Campos vazios continuam pendentes. <span id="contagem-instrucao-vencidos">Para informar unidades vencidas, use o botão de calendário do produto.</span></p>
         <div id="lista-produtos-produtor" class="contagem-dialog-lista"></div>
 
@@ -1032,6 +1030,11 @@
           </div>
         </div>
         <div id="lista-historico"></div>
+        <div class="pagination-controls" id="historico-paginacao" hidden style="margin-top:16px">
+          <button type="button" class="btn btn-outline btn-sm" id="historico-pagina-anterior" data-click="historico-pagina" data-direcao="-1">Anterior</button>
+          <span id="historico-pagina-atual" role="status" aria-live="polite"></span>
+          <button type="button" class="btn btn-outline btn-sm" id="historico-pagina-proxima" data-click="historico-pagina" data-direcao="1">Próxima</button>
+        </div>
       </div>
 
       <!-- ABA 5: CONFIGURAÇÕES -->
@@ -1348,71 +1351,6 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px; border-top:1px solid var(--cor-borda); padding-top:12px">
         <span style="font-size:0.75rem; color:var(--cor-texto-mudo)">Log ID: <span id="audit-det-id" style="font-family:monospace"></span></span>
         <button class="btn btn-outline" data-click="action-69">Fechar</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== SLIDE-OVER DRAWER (DETALHES DO TENANT) ==================== -->
-  <!-- Gaveta legada (sem uso: o detalhe da empresa abre no console). Oculta de vez, inclusive da árvore de acessibilidade. -->
-  <div id="slide-over-backdrop" class="slide-over-backdrop" hidden style="display:none" inert>
-    <div class="slide-over-drawer">
-      <div class="drawer-header">
-        <div class="drawer-title-group">
-          <h3 id="drawer-empresa-nome">Nome da Empresa</h3>
-          <p id="drawer-empresa-email">email@empresa.com</p>
-        </div>
-        <button class="drawer-close-btn" data-click="action-91" aria-label="Fechar painel" title="Fechar painel">
-          <i class="ti ti-x" aria-hidden="true"></i>
-        </button>
-      </div>
-
-      <div class="drawer-body">
-        <!-- Status e Métricas Rápidas -->
-        <div class="drawer-section">
-          <div class="drawer-section-title"><i class="ti ti-info-circle" aria-hidden="true"></i> Status da Conta</div>
-          <div style="display: flex; align-items: center; justify-content: space-between;">
-            <span id="drawer-empresa-status" class="status-pill active">
-              <span class="status-dot"></span> <span>Ativo</span>
-            </span>
-            <span style="font-size: 0.8rem; color: var(--cor-texto-mudo);">Cadastrada em: <strong id="drawer-stat-criado">…</strong></span>
-          </div>
-        </div>
-
-        <!-- Indicadores de Volumetria -->
-        <div class="drawer-section">
-          <div class="drawer-section-title"><i class="ti ti-chart-dots" aria-hidden="true"></i> Volumetria no SaaS</div>
-          <div class="drawer-stats-grid">
-            <div class="drawer-stat-item">
-              <span class="drawer-stat-label">SKUs Cadastrados</span>
-              <span class="drawer-stat-val" id="drawer-stat-prods">0</span>
-            </div>
-            <div class="drawer-stat-item">
-              <span class="drawer-stat-label">Contagens Concluídas</span>
-              <span class="drawer-stat-val" id="drawer-stat-conts">0</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Usuários Vinculados -->
-        <div class="drawer-section">
-          <div class="drawer-section-title"><i class="ti ti-users" aria-hidden="true"></i> Equipe e Acessos</div>
-          <div class="drawer-users-list" id="drawer-users-list">
-            <p style="font-size: 0.8rem; color: var(--cor-texto-mudo);">Carregando usuários...</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Rodapé de Ações do Drawer -->
-      <div class="drawer-actions-footer">
-        <button class="btn btn-outline btn-sm" id="drawer-btn-status" data-click="action-103">
-          <i class="ti ti-power" aria-hidden="true"></i> Suspender
-        </button>
-        <button class="btn btn-outline btn-sm" id="drawer-btn-editar" data-click="action-94">
-          <i class="ti ti-edit" aria-hidden="true"></i> Editar
-        </button>
-        <button class="btn btn-primary btn-sm" id="drawer-btn-auditoria" data-click="action-98">
-          <i class="ti ti-shield-search" aria-hidden="true"></i> Auditar em modo leitura
-        </button>
       </div>
     </div>
   </div>

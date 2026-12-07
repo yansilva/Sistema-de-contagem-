@@ -31,11 +31,7 @@ test.each([-1,1.5])('quantidade inválida %s é recusada',async quantidade_conta
   const r=await request(app).put('/api/contagens/'+contagemId+'/salvar-progresso').set('Authorization','Bearer '+token).send({fornecedor:'Queijaria',itens:[{produto_id:usuarioId,quantidade_contada}]});
   expect(r.status).toBe(400);expect(db.getClient).not.toHaveBeenCalled();
 });
-test('corpos de progresso e compatibilidade não permitem mudar modalidade',async()=>{
-  for(const route of ['salvar-progresso','fornecedor']) {
-    if(route==='fornecedor') db.query.mockResolvedValueOnce({rows:[{id:usuarioId,empresa_id:empresaId,papel:'funcionario',ativo:true,plano:'ativo'}]});
-    const req=route==='fornecedor'?request(app).post('/api/contagens/'+contagemId+'/'+route):request(app).put('/api/contagens/'+contagemId+'/'+route);
-    const r=await req.set('Authorization','Bearer '+token).send({fornecedor:'Queijaria',tipo:'pecas_queijo',...(route==='fornecedor'?{produtos:[{codigo:'A',nome:'A',quantidade_contada:0}]}:{itens:[{produto_id:usuarioId,quantidade_contada:0}]})});
-    expect(r.status).toBe(400);
-  }
+test('corpo de progresso não permite mudar modalidade',async()=>{
+  const r=await request(app).put('/api/contagens/'+contagemId+'/salvar-progresso').set('Authorization','Bearer '+token).send({fornecedor:'Queijaria',tipo:'pecas_queijo',itens:[{produto_id:usuarioId,quantidade_contada:0}]});
+  expect(r.status).toBe(400);
 });

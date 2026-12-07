@@ -39,6 +39,18 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
+  // Erros do multer (upload): arquivo grande demais vira 413; os demais, 400.
+  if (err.name === 'MulterError') {
+    const tamanho = err.code === 'LIMIT_FILE_SIZE';
+    return res.status(tamanho ? 413 : 400).json({
+      success: false,
+      message: tamanho
+        ? 'O arquivo é maior que o limite permitido de 10 MB.'
+        : 'Não foi possível processar o arquivo enviado. Confira o arquivo e tente de novo.',
+      code: tamanho ? 'ARQUIVO_MUITO_GRANDE' : 'UPLOAD_INVALIDO'
+    });
+  }
+
   // Erros de constraint única do PostgreSQL
   if (err.code === '23505') {
     return res.status(409).json({

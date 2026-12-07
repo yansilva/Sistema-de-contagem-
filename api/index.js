@@ -21,7 +21,23 @@ try {
   app = require('../backend/src/app');
 } catch (err) {
   initError = err;
-  console.error('[SERVERLESS INIT ERROR]', { name: err.name });
+  // A mensagem só vai ao log quando é um módulo faltando (caminho do módulo, sem dado sensível);
+  // nos demais erros ela pode carregar valores de configuração.
+  console.error('[SERVERLESS INIT ERROR]', {
+    name: err.name,
+    code: err.code,
+    ...(err.code === 'MODULE_NOT_FOUND' ? { message: String(err.message).split('\n')[0] } : {})
+  });
+}
+
+// Sem JWT_SECRET (ou curto) a função subiria "saudável" e falharia só no primeiro login: falha já na inicialização.
+if (!initError) {
+  try {
+    require('../backend/src/config/jwt').obterJwtSecret();
+  } catch (err) {
+    initError = err;
+    console.error('[SERVERLESS INIT ERROR]', { name: err.name, message: err.message });
+  }
 }
 
 module.exports = (req, res) => {

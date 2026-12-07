@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middlewares/auth');
-const gestor = require('../middlewares/gestor');
+const { requireAdmin: gestor } = require('../middlewares/authorize');
 const tenant = require('../middlewares/tenant');
 const validate = require('../middlewares/validate');
 const {

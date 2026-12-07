@@ -1,10 +1,31 @@
+const MSG_SEM_CONEXAO = 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
+const MSG_DEMORA = 'O servidor demorou demais para responder. Verifique sua conexão e tente novamente.';
+
+/** Mensagem do toast para uma falha de rede: separa "estourou o tempo" de "sem conexão". */
+function mensagemFalhaRede(err) {
+  return err && err.name === 'AbortError' ? MSG_DEMORA : MSG_SEM_CONEXAO;
+}
+
 /**
  * Cliente HTTP da API REST com interceptação de tokens e auto-refresh
  */
 const API = {
   baseURL: '/api',
+  // Conexão que "pendura" (4G fraco) não pode prender a fila de salvamento: passou disso, é falha de rede.
+  timeoutMs: 20000,
   isRefreshing: false,
   refreshSubscribers: [],
+
+  /** fetch que aborta depois de timeoutMs sem resposta. O abort cai nos mesmos catch da falha de rede. */
+  async fetchComTimeout(url, options = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  },
 
   subscribeTokenRefresh(cb) {
     this.refreshSubscribers.push(cb);
@@ -27,84 +48,98 @@ const API = {
     };
 
     try {
-      const res = await fetch(this.baseURL + path, {
+      const res = await this.fetchComTimeout(this.baseURL + path, {
         ...options,
         headers
       });
 
       // Se token expirou (401), tenta renovação transparente via refresh token
       if (res.status === 401 && !path.includes('/auth/login') && !path.includes('/auth/refresh')) {
-        const novoToken = await this.refreshToken();
-        if (novoToken) {
-          headers['Authorization'] = `Bearer ${novoToken}`;
-          return fetch(this.baseURL + path, { ...options, headers });
-        } else {
-          Auth.deslogar();
-          return null;
+        const renovacao = await this.refreshToken();
+        if (renovacao.token) {
+          headers['Authorization'] = `Bearer ${renovacao.token}`;
+          // await: se a rede cair no reenvio, cai no catch abaixo em vez de escapar para quem chamou
+          return await this.fetchComTimeout(this.baseURL + path, { ...options, headers });
         }
+        return this.aoFalharRenovacao(renovacao);
       }
 
       return res;
     } catch (err) {
       console.error('[API ERROR]', path, err);
-      showToast('Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.', 'error');
+      showToast(mensagemFalhaRede(err), 'error');
       return null;
     }
   },
 
   /**
-   * Renova o access token usando o refresh token com rotação de segurança
+   * Falha ao renovar o token: só sessão inválida (401/403 do servidor) desloga.
+   * Sem rede, 5xx ou 429 mantém tokens e tela (e o que foi digitado); a próxima chamada tenta de novo.
+   */
+  aoFalharRenovacao(renovacao) {
+    if (renovacao.invalido) {
+      Auth.deslogar();
+    } else {
+      showToast(mensagemFalhaRede(renovacao.erro), 'error');
+    }
+    return null;
+  },
+
+  /**
+   * Renova o access token usando o refresh token com rotação de segurança.
+   * Devolve { token } em sucesso, { invalido: true } quando o servidor recusa o refresh token (401/403)
+   * ou ele não existe, e { semRede: true } em qualquer outra falha (rede, 5xx, 429, resposta ilegível).
    */
   async refreshToken() {
     // Descarta sessões persistentes legadas; exige novo login nessa aba.
     localStorage.removeItem('refreshToken');
     const refreshToken = sessionStorage.getItem('refreshToken');
-    if (!refreshToken) return null;
+    if (!refreshToken) return { invalido: true };
 
     if (this.isRefreshing) {
       return new Promise((resolve) => {
-        this.subscribeTokenRefresh((token) => resolve(token));
+        this.subscribeTokenRefresh((resultado) => resolve(resultado));
       });
     }
 
     this.isRefreshing = true;
+    let resultado = { semRede: true };
 
     try {
-      const res = await fetch(this.baseURL + '/auth/refresh', {
+      const res = await this.fetchComTimeout(this.baseURL + '/auth/refresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken })
       });
 
-      if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
         sessionStorage.removeItem('refreshToken');
         localStorage.removeItem('refreshToken');
         sessionStorage.removeItem('accessToken');
-        return null;
-      }
+        resultado = { invalido: true };
+      } else if (res.ok) {
+        const json = await res.json();
+        const novoAccessToken = json.data?.accessToken || json.accessToken;
+        const novoRefreshToken = json.data?.refreshToken || json.refreshToken;
 
-      const json = await res.json();
-      const novoAccessToken = json.data?.accessToken || json.accessToken;
-      const novoRefreshToken = json.data?.refreshToken || json.refreshToken;
-
-      if (novoAccessToken) {
-        sessionStorage.setItem('accessToken', novoAccessToken);
+        if (novoAccessToken) {
+          sessionStorage.setItem('accessToken', novoAccessToken);
+          resultado = { token: novoAccessToken };
+        }
+        if (novoRefreshToken) {
+          sessionStorage.setItem('refreshToken', novoRefreshToken);
+          localStorage.removeItem('refreshToken');
+        }
       }
-      if (novoRefreshToken) {
-        sessionStorage.setItem('refreshToken', novoRefreshToken);
-        localStorage.removeItem('refreshToken');
-      }
-
-      this.onRefreshed(novoAccessToken);
-      return novoAccessToken;
     } catch (err) {
       console.error('[API REFRESH ERROR]:', err);
-      return null;
+      resultado = { semRede: true, erro: err };
     } finally {
       this.isRefreshing = false;
-      // Libera também requisições concorrentes quando a renovação falha.
-      this.onRefreshed(null);
+      // Libera as requisições concorrentes com o mesmo resultado, inclusive quando a renovação falha.
+      this.onRefreshed(resultado);
     }
+    return resultado;
   },
 
     /**
@@ -114,7 +149,7 @@ const API = {
     if (!res) {
       return {
         success: false,
-        message: 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.'
+        message: MSG_SEM_CONEXAO
       };
     }
 
@@ -225,32 +260,30 @@ const API = {
     };
 
     try {
-      const res = await fetch(this.baseURL + path, {
+      const res = await this.fetchComTimeout(this.baseURL + path, {
         method: 'POST',
         headers,
         body: formData
       });
 
       if (res.status === 401) {
-        const novoToken = await this.refreshToken();
-        if (novoToken) {
-          headers['Authorization'] = `Bearer ${novoToken}`;
-          const retryRes = await fetch(this.baseURL + path, {
+        const renovacao = await this.refreshToken();
+        if (renovacao.token) {
+          headers['Authorization'] = `Bearer ${renovacao.token}`;
+          const retryRes = await this.fetchComTimeout(this.baseURL + path, {
             method: 'POST',
             headers,
             body: formData
           });
           return retryRes.json();
-        } else {
-          Auth.deslogar();
-          return null;
         }
+        return this.aoFalharRenovacao(renovacao);
       }
 
       return res.json();
     } catch (err) {
       console.error('[API UPLOAD ERROR]', path, err);
-      showToast('Erro de conexão ao enviar o arquivo.', 'error');
+      showToast(err && err.name === 'AbortError' ? MSG_DEMORA : 'Erro de conexão ao enviar o arquivo.', 'error');
       return null;
     }
   },

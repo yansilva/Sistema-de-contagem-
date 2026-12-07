@@ -39,6 +39,12 @@ const pool = isTest
       connectionTimeoutMillis: 5000
     });
 
+// Registra só código e nome do erro (a mensagem do driver pode trazer host/usuário): sem isso, falha de banco
+// (28P01 senha rotacionada, ENOTFOUND host errado) vira 503 genérico sem nada nos logs.
+function logarFalhaBanco(error) {
+  console.error('[DB] Falha de banco:', error?.code || error?.name || 'erro');
+}
+
 function databaseError(error) {
   const unavailable = [
     'ECONNREFUSED',
@@ -55,6 +61,7 @@ function databaseError(error) {
     /^08/.test(error.code || '') ||
     /timeout|connection terminated/i.test(error.message)
   ) {
+    logarFalhaBanco(error);
     return new AppError(
       'Banco de dados indisponível. Contate a administração para restabelecer o acesso.',
       503,

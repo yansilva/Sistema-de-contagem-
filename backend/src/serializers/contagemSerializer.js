@@ -7,11 +7,6 @@
  * 4. Após finalização, todos os participantes recebem estoque_referencia, diferenca e situacao.
  */
 
-function isAdministrador(usuario = {}) {
-  const p = (usuario.papel || '').toLowerCase();
-  return p === 'administrador' || p === 'gestor' || p === 'admin' || p === 'super_admin';
-}
-
 /**
  * Serializa um item individual de contagem
  */
@@ -23,8 +18,7 @@ function serializeItem(item, usuario, isFinalizada, tipo = 'geral') {
     codigo: item.codigo,
     nome: item.nome,
     quantidade_contada: item.quantidade_contada !== undefined ? item.quantidade_contada : null,
-    contado_em: item.contado_em || null,
-    qty_contagem: item.quantidade_contada || 0
+    contado_em: item.contado_em || null
   };
 
   if (tipo === 'pecas_queijo') return base;
@@ -83,7 +77,6 @@ function serializeContagemDetalhe(contagem, fornecedores = [], usuario) {
 }
 
 module.exports = {
-  isAdministrador,
   serializeItem,
   serializeFornecedor,
   serializeContagemDetalhe

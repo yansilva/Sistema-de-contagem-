@@ -26,6 +26,57 @@ describe('Validação de classificação', () => {
   });
 });
 
+describe('Importação de catálogo preserva estoque quando não informado', () => {
+  const schemas = require('../src/validators/schemas');
+  const empresaId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const gestorId = '11111111-1111-1111-1111-111111111111';
+  let tokenGestor;
+
+  beforeAll(() => {
+    process.env.JWT_SECRET = 'segredo_de_teste_super_seguro_1234567890';
+    tokenGestor = gerarAccessToken({ id: gestorId, empresa_id: empresaId });
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    db.getClient.mockResolvedValue(mockClient);
+  });
+
+  it('o schema não inventa estoque_atual quando o item não o traz', () => {
+    const base = { codigo: 'A', nome: 'A', fornecedor: 'F' };
+    const sem = schemas.importarProdutosSchema.body.parse({ produtos: [base] }).produtos[0];
+    expect(sem.estoque_atual).toBeUndefined();
+    const zero = schemas.importarProdutosSchema.body.parse({ produtos: [{ ...base, estoque_atual: 0 }] }).produtos[0];
+    expect(zero.estoque_atual).toBe(0);
+  });
+
+  it('POST /api/produtos/importar envia NULL sem estoque, preserva o 0 e usa CASE no DO UPDATE', async () => {
+    db.query.mockResolvedValueOnce({
+      rows: [{ id: gestorId, nome: 'Gestor', email: 'g@teste.com', papel: 'gestor', ativo: true, must_change_password: false, empresa_id: empresaId, empresa_nome: 'Empresa', plano: 'ativo' }]
+    });
+    mockClientQuery.mockResolvedValue({ rows: [] });
+
+    const res = await request(app)
+      .post('/api/produtos/importar')
+      .set('Authorization', `Bearer ${tokenGestor}`)
+      .send({
+        modo: 'mesclar',
+        produtos: [
+          { codigo: 'SEM', nome: 'Sem estoque', fornecedor: 'F' },
+          { codigo: 'COM', nome: 'Com estoque', fornecedor: 'F', estoque_atual: 5 },
+          { codigo: 'ZERO', nome: 'Zerado', fornecedor: 'F', estoque_atual: 0 }
+        ]
+      });
+
+    expect(res.statusCode).toBe(200);
+    const inserts = mockClientQuery.mock.calls.filter(([sql]) => typeof sql === 'string' && sql.includes('INSERT INTO produtos'));
+    expect(inserts).toHaveLength(3);
+    expect(inserts.map(([, params]) => params[4])).toEqual([null, 5, 0]);
+    expect(inserts[0][0]).toMatch(/COALESCE\(\$5::int, 0\)/);
+    expect(inserts[0][0]).toMatch(/CASE WHEN \$5::int IS NULL THEN produtos\.estoque_atual ELSE EXCLUDED\.estoque_atual END/);
+  });
+});
+
 describe('Produtos API (CRUD, Paginação e Permissões)', () => {
   const empresaId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const gestorId = '11111111-1111-1111-1111-111111111111';

@@ -1,5 +1,6 @@
 ﻿const bcrypt = require('bcryptjs');
 const { query, getClient } = require('../config/db');
+const { withTransaction } = require('../config/transaction');
 const { gerarAccessToken, gerarRefreshToken, hashToken } = require('../config/jwt');
 const { UnauthorizedError, NotFoundError, ValidationError } =require('../errors/AppError');
 const { registrar: registrarEmpresa } = require('./empresasController');
@@ -149,6 +150,8 @@ async function refresh(req, res, next) {
     // Reutilização de token já consumido/revogado (Theft Detection): revoga tudo e confirma a revogação
     const sessaoComprometida = async (motivo) => {
       await client.query('UPDATE refresh_tokens SET revogado = TRUE WHERE usuario_id = $1', [row.usuario_id]);
+      // Invalida também os access tokens já emitidos (a versão da sessão sobe na mesma transação).
+      await client.query('UPDATE usuarios SET versao_sessao = versao_sessao + 1 WHERE id = $1', [row.usuario_id]);
       await client.query('COMMIT');
       emTransacao = false;
       try {
@@ -308,39 +311,37 @@ async function me(req, res, next) {
  * Altera a senha do usuário e desativa a flag must_change_password
  */
 async function alterarSenha(req, res, next) {
-  let client;
   try {
     const { senhaAtual, novaSenha } = req.body;
-    client = await getClient();
-    await client.query('BEGIN');
-    const result = await client.query(
-      'SELECT senha_hash, must_change_password FROM usuarios WHERE id = $1 FOR UPDATE',
-      [req.usuario.id]
-    );
-    if (result.rows.length === 0) {
-      throw new NotFoundError('Usuário não encontrado.', 'USUARIO_NAO_ENCONTRADO');
-    }
+    await withTransaction(async (client) => {
+      const result = await client.query(
+        'SELECT senha_hash, must_change_password FROM usuarios WHERE id = $1 FOR UPDATE',
+        [req.usuario.id]
+      );
+      if (result.rows.length === 0) {
+        throw new NotFoundError('Usuário não encontrado.', 'USUARIO_NAO_ENCONTRADO');
+      }
 
-    const senhaValida = await bcrypt.compare(senhaAtual, result.rows[0].senha_hash);
-    if (!senhaValida) {
-      throw new UnauthorizedError('A senha atual fornecida está incorreta.', 'SENHA_INCORRETA');
-    }
-    if (novaSenha === senhaAtual) {
-      throw new ValidationError('A nova senha deve ser diferente da senha atual.', [
-        { campo: 'novaSenha', mensagem: 'A nova senha deve ser diferente da senha atual.' }
-      ]);
-    }
+      const senhaValida = await bcrypt.compare(senhaAtual, result.rows[0].senha_hash);
+      if (!senhaValida) {
+        throw new UnauthorizedError('A senha atual fornecida está incorreta.', 'SENHA_INCORRETA');
+      }
+      if (novaSenha === senhaAtual) {
+        throw new ValidationError('A nova senha deve ser diferente da senha atual.', [
+          { campo: 'novaSenha', mensagem: 'A nova senha deve ser diferente da senha atual.' }
+        ]);
+      }
 
-    const novoHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
-    await client.query(
-      `UPDATE usuarios
-       SET senha_hash = $1, must_change_password = FALSE,
-           versao_sessao = versao_sessao + 1, atualizado_em = NOW()
-       WHERE id = $2`,
-      [novoHash, req.usuario.id]
-    );
-    await client.query('UPDATE refresh_tokens SET revogado = TRUE WHERE usuario_id = $1', [req.usuario.id]);
-    await auditService.registrar(client, req.auditContext || {}, {
+      const novoHash = await bcrypt.hash(novaSenha, SALT_ROUNDS);
+      await client.query(
+        `UPDATE usuarios
+         SET senha_hash = $1, must_change_password = FALSE,
+             versao_sessao = versao_sessao + 1, atualizado_em = NOW()
+         WHERE id = $2`,
+        [novoHash, req.usuario.id]
+      );
+      await client.query('UPDATE refresh_tokens SET revogado = TRUE WHERE usuario_id = $1', [req.usuario.id]);
+      await auditService.registrar(client, req.auditContext || {}, {
         escopo: 'seguranca',
         empresaId: req.usuario.empresa_id,
         atorTipo: 'usuario_empresa',
@@ -353,18 +354,15 @@ async function alterarSenha(req, res, next) {
         resultado: 'sucesso',
         metadados: { was_must_change: Boolean(result.rows[0]?.must_change_password) },
         eventoChave: `senha_${Date.now()}`
+      });
     });
-    await client.query('COMMIT');
 
     res.json({
       success: true,
       message: 'Senha alterada com sucesso. Entre novamente para continuar.'
     });
   } catch (err) {
-    if (client) await client.query('ROLLBACK').catch(() => {});
     next(err);
-  } finally {
-    if (client) client.release();
   }
 }
 

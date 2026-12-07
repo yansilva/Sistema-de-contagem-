@@ -29,6 +29,8 @@ function sanitizarObjeto(obj, whitelist = null, seen = new WeakSet()) {
   if (seen.has(obj)) return null;
   seen.add(obj);
   const limpar = (valor) => {
+    // Date é objeto sem chaves próprias: sem isto viraria null e a mudança sumiria da trilha.
+    if (valor instanceof Date) return Number.isNaN(valor.getTime()) ? null : valor.toISOString();
     if (Array.isArray(valor)) {
       if (seen.has(valor)) return null;
       seen.add(valor);

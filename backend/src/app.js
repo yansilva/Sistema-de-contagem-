@@ -120,7 +120,9 @@ const healthHandler = async (req, res) => {
     const client = await pool.connect();
     client.release();
     dbStatus = 'connected';
-  } catch {
+  } catch (error) {
+    // Só o código do erro (a mensagem do driver pode trazer host/usuário); mesmo formato de db.js.
+    console.error('[DB] Falha de banco:', error?.code || error?.name || 'erro');
     dbStatus = 'unreachable';
   }
 

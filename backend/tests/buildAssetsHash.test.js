@@ -44,8 +44,21 @@ describe('Build: versão de assets não depende do fim de linha (Windows CRLF x 
     expect(calcularHash(comCrlf)).not.toBe(calcularHash(comLf));
   });
 
-  it('o CI audita as dependências do backend sem procurar lockfile na raiz do workspace', () => {
+  it('o CI instala e audita pela raiz com o package-lock.json da raiz, como a Vercel', () => {
     const ci = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n');
-    expect(ci).toContain('npm audit --omit=dev --audit-level=high --workspaces=false');
+    expect(fs.existsSync(path.resolve(__dirname, '../../package-lock.json'))).toBe(true);
+    expect(ci).toContain('cache-dependency-path: package-lock.json');
+    expect(ci).toContain('run: npm ci\n');
+    expect(ci).toContain('npm audit --omit=dev --audit-level=high\n');
+    expect(ci).not.toContain('--workspaces=false');
+    expect(ci).toContain('node-version: 24');
+  });
+
+  it('a raiz não declara dependências próprias (só o workspace backend), fixa o Node 24 e leva os overrides', () => {
+    const raiz = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8'));
+    expect(raiz.dependencies).toBeUndefined();
+    expect(raiz.workspaces).toEqual(['backend']);
+    expect(raiz.engines.node).toBe('24.x');
+    expect(Object.keys(raiz.overrides)).toEqual(expect.arrayContaining(['uuid', 'qs', 'brace-expansion']));
   });
 });

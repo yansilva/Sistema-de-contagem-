@@ -34,7 +34,7 @@ describe('Exclusão de contagens em andamento (frontend)', () => {
   }
 
   beforeEach(() => {
-    elements = new Map(['lista-historico', 'historico-counter-total', 'historico-lote', 'historico-lote-texto', 'btn-historico-apagar-em-aberto', 'contagem-edicao-pendente', 'bloco-produtos-contagem']
+    elements = new Map(['lista-historico', 'historico-counter-total', 'historico-lote', 'historico-lote-texto', 'btn-historico-apagar-em-aberto', 'contagem-edicao-pendente', 'bloco-produtos-contagem', 'historico-paginacao', 'historico-pagina-anterior', 'historico-pagina-proxima', 'historico-pagina-atual']
       .map((id) => [id, el()]));
     api = { get: jest.fn(), delete: jest.fn().mockResolvedValue({ success: true, data: {} }) };
     context = vm.createContext({
@@ -109,7 +109,7 @@ describe('Exclusão de contagens em andamento (frontend)', () => {
     await context.Historico.apagar('a');
     expect(api.delete).toHaveBeenCalledWith('/contagens/a');
     expect(context.showToast).toHaveBeenCalledWith('Contagem apagada.', 'success');
-    expect(api.get).toHaveBeenCalledWith('/contagens');
+    expect(api.get).toHaveBeenCalledWith('/contagens?page=1&limit=20');
     expect(context.carregarBackofficeKPIs).toHaveBeenCalledWith(true);
     expect(context.carregarDashboard).toHaveBeenCalled();
     expect(context.Semana.invalidar).toHaveBeenCalled();
@@ -202,5 +202,62 @@ describe('Exclusão de contagens em andamento (frontend)', () => {
     expect(context.showToast).toHaveBeenCalledTimes(1);
     expect(context.showToast).toHaveBeenCalledWith(msg, 'error');
     expect(c.contagemId).toBeNull();
+  });
+
+  describe('paginação do histórico', () => {
+    const cheia = () => Array.from({ length: 20 }, (_, i) => contagem(`c${i}`, 'finalizada'));
+    /** Devolve a lista de cada página pelo parâmetro page da URL. */
+    function paginas(porPagina) {
+      api.get.mockImplementation(async (url) => {
+        if (url.startsWith('/contagens?status=em_andamento')) return { success: true, data: { contagens: [] } };
+        const pagina = Number(new URL(url, 'http://x').searchParams.get('page'));
+        return { success: true, data: { contagens: porPagina[pagina] || [] } };
+      });
+      context.Auth.usuario = { papel: 'administrador' };
+    }
+
+    it('página cheia habilita Próxima; avançar e voltar pedem page e limit', async () => {
+      paginas({ 1: cheia(), 2: [contagem('x', 'finalizada')] });
+      await context.Historico.carregar();
+      expect(api.get).toHaveBeenCalledWith('/contagens?page=1&limit=20');
+      expect(elements.get('historico-paginacao').hidden).toBe(false);
+      expect(elements.get('historico-pagina-atual').textContent).toBe('Página 1');
+      expect(elements.get('historico-pagina-anterior').disabled).toBe(true);
+      expect(elements.get('historico-pagina-proxima').disabled).toBe(false);
+
+      await context.Historico.mudarPagina(1);
+      expect(api.get).toHaveBeenCalledWith('/contagens?page=2&limit=20');
+      expect(elements.get('historico-pagina-atual').textContent).toBe('Página 2');
+      expect(elements.get('historico-pagina-anterior').disabled).toBe(false);
+      expect(elements.get('historico-pagina-proxima').disabled).toBe(true);
+
+      await context.Historico.mudarPagina(1); // sem próxima: não faz nada
+      expect(context.Historico.pagina).toBe(2);
+      await context.Historico.mudarPagina(-1);
+      expect(context.Historico.pagina).toBe(1);
+    });
+
+    it('poucas contagens na página 1: esconde a paginação', async () => {
+      paginas({ 1: [contagem('a', 'finalizada')] });
+      await context.Historico.carregar();
+      expect(elements.get('historico-paginacao').hidden).toBe(true);
+    });
+
+    it('página que ficou vazia (última apagada) volta para a anterior', async () => {
+      paginas({ 1: cheia(), 2: [] });
+      context.Historico.pagina = 2;
+      await context.Historico.carregar();
+      expect(context.Historico.pagina).toBe(1);
+      expect(elements.get('lista-historico').innerHTML).toContain('hist-card');
+    });
+
+    it('os botões do HTML acionam mudarPagina com a direção', () => {
+      const tag = (id) => html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))[0];
+      context.Historico.mudarPagina = jest.fn();
+      dispatch('click', tag('historico-pagina-proxima'));
+      expect(context.Historico.mudarPagina).toHaveBeenLastCalledWith(1);
+      dispatch('click', tag('historico-pagina-anterior'));
+      expect(context.Historico.mudarPagina).toHaveBeenLastCalledWith(-1);
+    });
   });
 });

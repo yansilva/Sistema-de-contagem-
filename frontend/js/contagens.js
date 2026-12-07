@@ -9,6 +9,7 @@
  */
 const MSG_VENCIDOS_INCLUIDOS = 'Vencidos já estão incluídos na quantidade física contada.';
 const MSG_VENCIDOS_INVALIDOS = 'A quantidade vencida deve ficar entre zero e a quantidade física contada.';
+const PREFIXO_RASCUNHO = 'contagem-rascunho:';
 
 const Contagens = {
   contagemId: null,
@@ -37,6 +38,96 @@ const Contagens = {
     const execucao = this.filaSalvamento.then(() => tarefa());
     this.filaSalvamento = execucao.catch(() => {});
     return execucao;
+  },
+
+  // Quantidades que ESTE aparelho já salvou (contagem|produtor|produto → quantidade): o que estiver salvo no servidor
+  // além disso foi contado por outra pessoa (ou por este usuário em outro aparelho/aba).
+  _salvosAqui: new Map(),
+  registrarSalvoAqui(fornecedor, produtoId, quantidade) {
+    if (!this.contagemId) return;
+    this._salvosAqui.set(`${this.contagemId}|${fornecedor}|${produtoId}`, quantidade);
+  },
+
+  /** Rascunho: o que foi digitado e ainda não foi salvo, no sessionStorage (sobrevive a F5 e a aba descartada no celular). */
+  chaveRascunho(fornecedor = this.fornecedorAtual) {
+    return this.contagemId && fornecedor ? `${PREFIXO_RASCUNHO}${this.contagemId}:${fornecedor}` : null;
+  },
+
+  guardarRascunho() {
+    const chave = this.chaveRascunho();
+    if (!chave) return;
+    try {
+      const itens = {};
+      for (const p of this.itensFornecedor) {
+        if (!this.itensTocados.has(p.produto_id)) continue;
+        itens[p.produto_id] = {
+          q: p.fisicoTexto ?? (p.quantidade_contada ?? ''),
+          v: p.vencidosTexto ?? String(p.quantidade_vencida ?? 0)
+        };
+      }
+      if (Object.keys(itens).length === 0) sessionStorage.removeItem(chave);
+      else sessionStorage.setItem(chave, JSON.stringify({ u: this.usuarioIdAtual(), itens }));
+    } catch (err) { /* sem armazenamento (cota ou modo privado): a digitação segue só em memória */ }
+  },
+
+  removerRascunho(fornecedor = this.fornecedorAtual) {
+    const chave = this.chaveRascunho(fornecedor);
+    if (!chave) return;
+    try { sessionStorage.removeItem(chave); } catch (err) { /* sem armazenamento */ }
+  },
+
+  /** Contagem finalizada ou apagada: nada mais a recuperar. */
+  removerRascunhosDaContagem(contagemId) {
+    if (!contagemId) return;
+    try {
+      const prefixo = `${PREFIXO_RASCUNHO}${contagemId}:`;
+      Object.keys(sessionStorage).filter((k) => k.startsWith(prefixo)).forEach((k) => sessionStorage.removeItem(k));
+    } catch (err) { /* sem armazenamento */ }
+  },
+
+  usuarioIdAtual() {
+    return typeof Auth !== 'undefined' ? (Auth.usuario?.id ?? null) : null;
+  },
+
+  /**
+   * Devolve ao produtor aberto o que ficou digitado e não salvo. Só vale o que ainda difere do servidor
+   * e o rascunho de outro usuário da mesma aba é ignorado. Devolve quantos itens voltaram.
+   */
+  restaurarRascunho() {
+    const chave = this.chaveRascunho();
+    if (!chave) return 0;
+    let rascunho = null;
+    try { rascunho = JSON.parse(sessionStorage.getItem(chave) || 'null'); } catch (err) { rascunho = null; }
+    if (!rascunho || typeof rascunho.itens !== 'object' || !rascunho.itens) return 0;
+    const usuarioId = this.usuarioIdAtual();
+    if (rascunho.u != null && usuarioId != null && rascunho.u !== usuarioId) return 0;
+
+    const geral = this.tipoAtual === 'geral';
+    let restaurados = 0;
+    this.itensFornecedor.forEach((item, index) => {
+      const d = rascunho.itens[item.produto_id];
+      if (!d) return;
+      const q = String(d.q ?? '').trim();
+      const v = String(d.v ?? '0').trim();
+      const qValida = q === '' || (/^\d+$/.test(q) && Number.isSafeInteger(Number(q)));
+      const quantidade = q === '' ? null : Number(q);
+      const vencidos = v === '' ? 0 : Number(v);
+      // Já está assim no servidor (o salvamento chegou antes da queda): não há o que recuperar.
+      if (qValida && quantidade === item.salvoQuantidade && (!geral || vencidos === item.quantidade_vencida)) return;
+      item.fisicoTexto = q;
+      if (qValida) item.quantidade_contada = quantidade;
+      else this.entradasInvalidas.add(index);
+      if (geral) {
+        item.vencidosTexto = v;
+        item.quantidade_vencida = Number.isFinite(vencidos) ? vencidos : 0;
+        if (item.quantidade_vencida > 0) item.vencidosAbertos = true;
+      }
+      this.itensTocados.add(item.produto_id);
+      restaurados++;
+    });
+    if (restaurados) this.edicaoPendente = true;
+    else this.removerRascunho();
+    return restaurados;
   },
 
   /** Marca a contagem como parada e mantém os valores digitados na tela para salvar depois. */
@@ -77,10 +168,12 @@ const Contagens = {
       if (!res?.success) return false;
 
       item.salvoQuantidade = quantidade;
+      this.registrarSalvoAqui(payload.fornecedor, item.produto_id, quantidade);
       if (item.quantidade_contada === quantidade && item.quantidade_vencida === vencidos) {
         this.itensTocados.delete(item.produto_id);
       }
       this.edicaoPendente = this.itensTocados.size > 0;
+      this.guardarRascunho();
       const dadosProduto = this.dadosSessao?.fornecedores?.find((f) => f.fornecedor === this.fornecedorAtual)
         ?.produtos?.find((p) => p.produto_id === item.produto_id);
       if (dadosProduto) {
@@ -201,6 +294,7 @@ const Contagens = {
     const dialogEdicao = document.getElementById('contagem-edicao-pendente');
     if (dialogEdicao?.open) dialogEdicao.close();
     this.fecharFornecedor();
+    const contagemApagada = this.contagemId;
     this.contagemId = null;
     this.resultadoId = null;
     this.dadosSessao = null;
@@ -210,7 +304,7 @@ const Contagens = {
     this.acaoAposEdicao = null;
     this.entradasInvalidas.clear();
     this.itensTocados.clear();
-    this.produtoresConcluidos.clear();
+    this.removerRascunhosDaContagem(contagemApagada);
     showToast(res.message || 'Esta contagem foi apagada por um administrador. As quantidades não salvas foram perdidas.', 'error');
     if (typeof Semana !== 'undefined' && typeof Semana.invalidar === 'function') Semana.invalidar();
     showScreen('screen-home');
@@ -234,6 +328,7 @@ const Contagens = {
       this.edicaoPendente = false;
       this.entradasInvalidas.clear();
       this.itensTocados.clear();
+      this.removerRascunho();
       if (this.fornecedorAtual) this.selecionarFornecedor(this.fornecedorAtual);
     }
     const acao = this.acaoAposEdicao;
@@ -268,10 +363,8 @@ const Contagens = {
       this._carregandoSessao = false;
     }
   },
-  fornecedoresLista: [],
   fornecedorAtual: null,
   itensFornecedor: [],
-  produtoresConcluidos: new Set(),
   dadosSessao: null,
   filtroProdutores: '',
 
@@ -288,7 +381,6 @@ const Contagens = {
     this.fornecedorAtual = null;
     this.itensFornecedor = [];
     this.itensTocados.clear();
-    this.produtoresConcluidos.clear();
     this.dadosSessao = null;
     this.filtroProdutores = '';
 
@@ -363,17 +455,6 @@ const Contagens = {
     this.atualizarAvisoEstoque();
     this.tipoAtual = contagem.tipo || 'geral';
     document.getElementById('contagem-sessao-modalidade').textContent = this.tipoAtual === 'pecas_queijo' ? 'Peças de queijo' : 'Contagem geral';
-    this.fornecedoresLista = (this.dadosSessao.fornecedores || []).map((f) => f.fornecedor);
-
-    // Mapeia produtores que já possuem itens contados
-    this.produtoresConcluidos.clear();
-    (this.dadosSessao.fornecedores || []).forEach((f) => {
-      const todosContados = (f.produtos || []).length > 0 &&
-        (f.produtos || []).every((p) => p.quantidade_contada !== null && p.quantidade_contada !== undefined);
-      if (todosContados) {
-        this.produtoresConcluidos.add(f.fornecedor);
-      }
-    });
 
     this.atualizarBarraProgresso();
     this.renderizarListaProdutores();
@@ -517,12 +598,83 @@ const Contagens = {
       vencidosAbertos: Number(p.quantidade_vencida || 0) > 0
     }));
 
+    this.mostrarAvisoContagemExistente(0, 0);
+    // Digitação que não chegou a ser salva (rede caiu, aba recarregada) volta para a tela.
+    const restaurados = this.restaurarRascunho();
+
     this.renderizarItensContagem();
+    if (restaurados) this.itensFornecedor.forEach((p, index) => { if (this.itensTocados.has(p.produto_id)) this.validarVencidos(index); });
     this.renderizarListaProdutores();
     this.aplicarInstrucao();
     if (bloco && !bloco.open) bloco.showModal();
     this.ajustarAlturaVisual();
     this.zerarRolagemProdutor(bloco);
+    if (restaurados) {
+      showToast(`${pluralizar(restaurados, 'quantidade digitada voltou', 'quantidades digitadas voltaram')} para a tela. Ainda não ${restaurados === 1 ? 'foi salva' : 'foram salvas'}: toque em "Salvar contagem do produtor".`, 'info');
+    }
+  },
+
+  /**
+   * Clique no cartão do produtor: busca a contagem de novo antes de abrir. Quem retomou a sessão com a tela antiga
+   * veria campos vazios de itens que um colega já contou e, ao digitar, gravaria por cima.
+   * Sem rede ou com erro do servidor, abre com os dados que já estão na tela.
+   */
+  async abrirFornecedor(fornecedor) {
+    if (!fornecedor) return;
+    if (fornecedor !== this.fornecedorAtual && this.protegerEdicao(() => this.abrirFornecedor(fornecedor))) return;
+    // Há digitação pendente neste produtor: reabre com o que está na tela, sem trocar por dados do servidor.
+    if (this.edicaoPendente || this._salvando || !this.contagemId) return this.selecionarFornecedor(fornecedor);
+    if (this._abrindoProdutor) return;
+    this._abrindoProdutor = true;
+
+    const cartao = [...document.querySelectorAll('#lista-produtores-cards .contagem-produtor-card')]
+      .find((c) => c.dataset.produtor === fornecedor);
+    if (cartao) { cartao.disabled = true; cartao.setAttribute('aria-busy', 'true'); }
+
+    let existentes = { outros: 0, total: 0 };
+    try {
+      const res = await API.get(`/contagens/${encodeURIComponent(this.contagemId)}`);
+      if (this.tratarContagemApagada(res)) return;
+      const contagem = res?.success ? res.data?.contagem : null;
+      if (contagem) {
+        if (contagem.status !== 'em_andamento') {
+          showToast('Esta contagem já foi finalizada.', 'info');
+          return this.exibirResultado(this.contagemId);
+        }
+        existentes = this.contarItensJaContados(fornecedor, contagem);
+        // Sem produtor "ativo" para aplicarDadosSessao não reabrir o anterior; o produtor clicado abre logo abaixo.
+        this.fornecedorAtual = null;
+        this.aplicarDadosSessao(contagem);
+      } else if (res) {
+        showToast('Não foi possível conferir se outra pessoa já contou este produtor. Abrindo com os dados desta tela.', 'info');
+      }
+    } catch (err) {
+      /* abre com os dados que já estão na tela */
+    } finally {
+      this._abrindoProdutor = false;
+      if (cartao && document.contains(cartao)) { cartao.disabled = false; cartao.removeAttribute('aria-busy'); }
+    }
+    this.selecionarFornecedor(fornecedor);
+    if (this.fornecedorAtual === fornecedor) this.mostrarAvisoContagemExistente(existentes.outros, existentes.total);
+  },
+
+  /** Itens do produtor que já têm contagem salva e que não foram salvos por este aparelho. */
+  contarItensJaContados(fornecedor, contagem) {
+    const produtos = (contagem.fornecedores || []).find((f) => f.fornecedor === fornecedor)?.produtos || [];
+    const outros = produtos.filter((p) =>
+      p.quantidade_contada !== null && p.quantidade_contada !== undefined
+      && this._salvosAqui.get(`${this.contagemId}|${fornecedor}|${p.produto_id}`) !== p.quantidade_contada).length;
+    return { outros, total: produtos.length };
+  },
+
+  mostrarAvisoContagemExistente(outros, total) {
+    const aviso = document.getElementById('contagem-aviso-existente');
+    if (!aviso) return;
+    aviso.hidden = !outros;
+    const texto = document.getElementById('contagem-aviso-existente-texto');
+    if (texto && outros) {
+      texto.textContent = `${outros === 1 ? '1 item' : `${outros} itens`} de ${total} deste produtor já ${outros === 1 ? 'tinha' : 'tinham'} contagem salva. Se não foi você, outra pessoa contou: confira os valores antes de alterar.`;
+    }
   },
 
   /** A instrução do diálogo é recolhível; a escolha fica salva (sem armazenamento, vale só para esta abertura). */
@@ -779,6 +931,7 @@ const Contagens = {
     this.itensTocados.add(item.produto_id);
     const limpo = valorStr.trim();
     item.fisicoTexto = limpo;
+    this.guardarRascunho();
     const num = Number(limpo);
     const valido = limpo === '' || (/^\d+$/.test(limpo) && Number.isSafeInteger(num));
     const input = document.getElementById(`qtd-fisica-${index}`);
@@ -855,6 +1008,7 @@ const Contagens = {
     const valor = Number(limpo);
     item.vencidosTexto = limpo;
     item.quantidade_vencida = limpo === '' ? 0 : valor;
+    this.guardarRascunho();
     this.validarVencidos(index, limpo);
   },
 
@@ -933,11 +1087,16 @@ const Contagens = {
       showToast(`Contagem de ${this.fornecedorAtual} salva.`, 'success');
       this.edicaoPendente = false;
       this.itensTocados.clear();
+      this.removerRascunho();
       // O snapshot local também passa a refletir o que o servidor confirmou.
       const fornecedor = this.dadosSessao?.fornecedores?.find(f => f.fornecedor === this.fornecedorAtual);
       for (const produto of fornecedor?.produtos || []) {
         const salvo = payload.itens.find(p => p.produto_id === produto.produto_id);
-        if (salvo) { produto.quantidade_contada = salvo.quantidade_contada; if (this.tipoAtual === 'geral') produto.quantidade_vencida = salvo.quantidade_vencida; }
+        if (salvo) {
+          produto.quantidade_contada = salvo.quantidade_contada;
+          if (this.tipoAtual === 'geral') produto.quantidade_vencida = salvo.quantidade_vencida;
+          this.registrarSalvoAqui(payload.fornecedor, salvo.produto_id, salvo.quantidade_contada);
+        }
       }
       try { await this.carregarDadosContagem(); }
       catch (err) { showToast('As quantidades foram salvas, mas a tela não foi atualizada. Reabra a contagem para conferir.', 'error'); }
@@ -1053,6 +1212,7 @@ const Contagens = {
       ? 'Contagem de peças finalizada. Confira as quantidades registradas.'
       : 'Contagem finalizada. Confira as diferenças encontradas.', 'success');
     const idFinalizada = this.contagemId;
+    this.removerRascunhosDaContagem(idFinalizada);
     this.naoContadosResultado = { id: idFinalizada, total: totalNaoContados };
     this.resultadoId = idFinalizada;
     this.contagemId = null;

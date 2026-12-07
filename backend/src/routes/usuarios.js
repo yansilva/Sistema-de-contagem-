@@ -8,7 +8,7 @@ const {
   resetarSenha
 } = require('../controllers/usuariosController');
 const auth = require('../middlewares/auth');
-const gestor = require('../middlewares/gestor');
+const { requireAdmin: gestor } = require('../middlewares/authorize');
 const validate = require('../middlewares/validate');
 const {
   criarUsuarioSchema,

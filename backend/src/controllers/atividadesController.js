@@ -18,6 +18,9 @@ function sanitizeCsvValue(val) {
   return str;
 }
 
+const FUSO = 'America/Sao_Paulo';
+const DIA_SEM_HORARIO = /^\d{4}-\d{2}-\d{2}$/;
+
 function ehSuperAdmin(usuario) {
   return String(usuario?.papel || '').toLowerCase() === 'super_admin';
 }
@@ -39,19 +42,26 @@ function buildQueryFilters(usuario, filtros = {}) {
     whereClauses.push(`escopo = 'empresa' AND empresa_id = $${params.length}`);
   }
 
+  // Dia sem horário (AAAA-MM-DD) vale no fuso America/Sao_Paulo, como a cobertura semanal:
+  // "de 01/12 a 01/12" cobre das 00:00 às 24:00 de lá, não do dia em UTC.
   if (filtros.data_inicio) {
-    params.push(new Date(filtros.data_inicio).toISOString());
-    whereClauses.push(`criado_em >= $${params.length}`);
+    if (DIA_SEM_HORARIO.test(filtros.data_inicio)) {
+      params.push(filtros.data_inicio);
+      whereClauses.push(`criado_em >= ($${params.length}::date::timestamp AT TIME ZONE '${FUSO}')`);
+    } else {
+      params.push(new Date(filtros.data_inicio).toISOString());
+      whereClauses.push(`criado_em >= $${params.length}`);
+    }
   }
 
   if (filtros.data_fim) {
-    // Adiciona final do dia se não houver horário
-    const fimDate = new Date(filtros.data_fim);
-    if (filtros.data_fim.length <= 10) {
-      fimDate.setUTCHours(23, 59, 59, 999);
+    if (DIA_SEM_HORARIO.test(filtros.data_fim)) {
+      params.push(filtros.data_fim);
+      whereClauses.push(`criado_em < (($${params.length}::date + 1)::timestamp AT TIME ZONE '${FUSO}')`);
+    } else {
+      params.push(new Date(filtros.data_fim).toISOString());
+      whereClauses.push(`criado_em <= $${params.length}`);
     }
-    params.push(fimDate.toISOString());
-    whereClauses.push(`criado_em <= $${params.length}`);
   }
 
   if (filtros.ator_id) {
@@ -218,7 +228,8 @@ async function exportar(req, res, next) {
     }
 
     const csvContent = '\uFEFF' + linhas.join('\r\n');
-    const filename = `auditoria_atividades_${new Date().toISOString().slice(0, 10)}.csv`;
+    const hoje = new Date().toLocaleDateString('en-CA', { timeZone: FUSO }); // AAAA-MM-DD
+    const filename = `auditoria_atividades_${hoje}.csv`;
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

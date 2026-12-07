@@ -141,8 +141,8 @@ const Auditoria = {
   valor(value, coluna) {
     if (value === null || value === undefined) return '—';
     if (coluna === 'papel') return `<span title="${Empresas.escapeHtml(value)}">${Empresas.escapeHtml(Rotulos.papel(value))}</span>`;
-    if (coluna === 'status') return Empresas.escapeHtml(typeof Rotulos !== 'undefined' && Rotulos.statusContagem ? Rotulos.statusContagem(value) : this.rotulo({ finalizada: 'Finalizada', em_andamento: 'Em andamento', apagada: 'Apagada' }, value));
-    if (coluna === 'resultado') return Empresas.escapeHtml(typeof Rotulos !== 'undefined' && Rotulos.resultado ? Rotulos.resultado(value) : this.rotulo({ sucesso: 'Sucesso', falha: 'Falha' }, value));
+    if (coluna === 'status') return Empresas.escapeHtml(Rotulos.statusContagem(value));
+    if (coluna === 'resultado') return Empresas.escapeHtml(Rotulos.resultado(value));
     if (coluna === 'entidade') return `<span title="${Empresas.escapeHtml(value)}">${Empresas.escapeHtml(Rotulos.entidade(value))}</span>`;
     if (coluna === 'acao' && typeof Atividades !== 'undefined') return `<span title="${Empresas.escapeHtml(value)}">${Empresas.escapeHtml(Atividades.rotuloAcao(value))}</span>`;
     if (typeof value === 'boolean') return value ? 'Sim' : 'Não';

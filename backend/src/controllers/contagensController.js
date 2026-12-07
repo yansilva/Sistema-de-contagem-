@@ -86,8 +86,7 @@ async function apagarContagemTravada(client, req, contagem, { lote, motivo }) {
     status: contagem.status,
     iniciado_por: contagem.iniciado_por,
     iniciado_por_nome: contagem.iniciado_por_nome,
-    // Date vira ISO: o sanitizador da auditoria descartaria o objeto Date
-    iniciado_em: contagem.iniciado_em ? new Date(contagem.iniciado_em).toISOString() : null,
+    iniciado_em: contagem.iniciado_em ?? null,
     total_fornecedores: Number(r.total_fornecedores || 0),
     total_itens: Number(r.total_itens || 0),
     itens_contados: Number(r.itens_contados || 0)
@@ -395,7 +394,7 @@ async function salvarProgresso(req, res, next) {
                WHEN $5::boolean OR v.qtd IS NOT DISTINCT FROM ci.quantidade_contada THEN ci.estoque_referencia
                ELSE COALESCE((SELECT p.estoque_atual FROM produtos p WHERE p.id = ci.produto_id AND p.empresa_id = $6::uuid), 0)
              END,
-             contado_em = CASE WHEN v.qtd IS NULL THEN NULL ELSE NOW() END
+             contado_em = NOW()
          FROM unnest($2::uuid[], $3::integer[], $4::integer[]) AS v(produto_id, qtd, venc)
          WHERE ci.contagem_fornecedor_id = $1 AND ci.produto_id = v.produto_id
          RETURNING ci.produto_id`,
@@ -427,7 +426,7 @@ async function salvarProgresso(req, res, next) {
         await client.query(
           `INSERT INTO contagem_itens
            (contagem_fornecedor_id, produto_id, codigo, nome, estoque_referencia, quantidade_contada, contado_em)
-           VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6::integer IS NULL THEN NULL ELSE NOW() END)`,
+           VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
           [fornecedorId, p.id, p.codigo, p.nome, tipo === 'pecas_queijo' ? null : (p.estoque_atual ?? 0), qtd]
         );
       }
@@ -460,62 +459,6 @@ async function salvarProgresso(req, res, next) {
         itens_salvos: resultado.itensSalvos
       }
     });
-  } catch (err) {
-    next(err);
-  }
-}
-
-/**
- * POST /api/contagens/:id/fornecedor (Compatibilidade)
- * Registra contagem de um fornecedor calculando diferenças no servidor
- * @returns {Promise<void>}
- */
-async function adicionarFornecedor(req, res, next) {
-  try {
-    const { id } = req.params;
-    const { fornecedor, produtos } = req.body;
-
-    const resultado = await withTransaction(async (client) => {
-      const contagemCheck = await client.query(
-        `SELECT id, tipo FROM contagens WHERE id = $1 AND empresa_id = $2 AND status = 'em_andamento' FOR UPDATE`,
-        [id, req.empresaId]
-      );
-      if (contagemCheck.rows.length === 0) {
-        throw await erroContagemNaoEncontrada(
-          client, id, req.empresaId,
-          'Contagem não encontrada, finalizada ou sem permissão de acesso.',
-          'CONTAGEM_INVALIDA'
-        );
-      }
-      const tipo = contagemCheck.rows[0].tipo || 'geral';
-      const fornRes = await client.query(
-        'SELECT id FROM contagem_fornecedores WHERE contagem_id = $1 AND fornecedor = $2',
-        [id, fornecedor.trim()]
-      );
-      if (!fornRes.rows.length) throw new AppError('Produtor não pertence ao snapshot da contagem.', 400, 'ITEM_INCOMPATIVEL');
-      const fornecedorId = fornRes.rows[0].id;
-      for (const p of produtos) {
-        const qtd = p.quantidade_contada !== undefined ? p.quantidade_contada : (p.qty_contagem ?? null);
-        const upd = await client.query(
-          `UPDATE contagem_itens
-           SET quantidade_contada = $1, contado_em = CASE WHEN $1::integer IS NULL THEN NULL ELSE NOW() END
-           WHERE contagem_fornecedor_id = $2 AND codigo = $4
-             AND ($3::uuid IS NULL OR produto_id = $3)
-           RETURNING id`,
-          [qtd, fornecedorId, p.produto_id || null, p.codigo.trim()]
-        );
-        if (!upd.rows.length) throw new AppError('ID ou código não corresponde ao snapshot deste produtor.', 400, 'ITEM_INCOMPATIVEL');
-      }
-      await auditService.registrar(client, req.auditContext || {}, {
-        empresaId: req.empresaId, atorId: req.usuario.id, atorPapel: req.usuario.papel,
-        atorRotulo: req.usuario.email, acao: 'contagem_progresso_salvo', entidade: 'contagem', entidadeId: id,
-        metadados: { tipo, fornecedor: fornecedor.trim(), itens_salvos: produtos.length },
-        eventoChave: `progresso_${id}_${fornecedorId}`
-      });
-      return { tipo, fornecedorId };
-    });
-
-    res.status(201).json({ success: true, message: `Contagem do produtor '${fornecedor}' registrada com sucesso.`, data: { tipo: resultado.tipo, contagem_fornecedor_id: resultado.fornecedorId } });
   } catch (err) {
     next(err);
   }
@@ -883,7 +826,6 @@ module.exports = {
   semana,
   iniciar,
   salvarProgresso,
-  adicionarFornecedor,
   finalizar,
   listar,
   detalhe,

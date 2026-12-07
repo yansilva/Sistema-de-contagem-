@@ -1,5 +1,6 @@
 const db=require('../config/db');
-const {transacao,registrar}=require('../services/plataformaService');
+const { registrar } = require('../services/plataformaService');
+const { withTransaction } = require('../config/transaction');
 const consulta=require('../services/empresaConsultaService');
 const {AppError,NotFoundError,ForbiddenError}=require('../errors/AppError');
 async function expirar(client,req) {
@@ -11,7 +12,7 @@ async function expirar(client,req) {
 }
 async function iniciar(req,res,next){
   try{
-    const sessao=await transacao(async client=>{
+    const sessao=await withTransaction(async client=>{
       await expirar(client,req);
       const empresa=(await client.query('SELECT * FROM empresas WHERE id=$1 FOR UPDATE',[req.body.empresa_id])).rows[0];
       if(!empresa||empresa.excluida_em) throw new NotFoundError('Empresa não disponível para auditoria.');
@@ -25,7 +26,7 @@ async function iniciar(req,res,next){
 }
 async function encerrar(req,res,next){
   try{
-    await transacao(async client=>{
+    await withTransaction(async client=>{
       const {rows}=await client.query('SELECT * FROM sessoes_auditoria WHERE id=$1 AND ator_id=$2 FOR UPDATE',[req.params.sessaoId,req.usuario.id]);
       if(!rows.length) throw new NotFoundError('Sessão não encontrada.');
       if(rows[0].encerrado_em) return;
@@ -38,7 +39,7 @@ async function encerrar(req,res,next){
 }
 async function listar(req,res,next){
   try{
-    await transacao(client=>expirar(client,req));
+    await withTransaction(client=>expirar(client,req));
     const {page,limit}=req.query;
     const total=Number((await db.query('SELECT count(*) AS total FROM sessoes_auditoria WHERE ator_id=$1',[req.usuario.id])).rows[0].total);
     const {rows}=await db.query(`SELECT s.*,e.nome empresa_nome FROM sessoes_auditoria s JOIN empresas e ON e.id=s.empresa_id
@@ -48,7 +49,7 @@ async function listar(req,res,next){
 }
 function ler(recurso){return async(req,res,next)=>{
   try{
-    await transacao(client=>expirar(client,req));
+    await withTransaction(client=>expirar(client,req));
     const {rows}=await db.query(`SELECT s.*,e.nome empresa_nome,e.excluida_em FROM sessoes_auditoria s
       JOIN empresas e ON e.id=s.empresa_id WHERE s.id=$1 AND s.ator_id=$2`,[req.params.sessaoId,req.usuario.id]);
     const sessao=rows[0];

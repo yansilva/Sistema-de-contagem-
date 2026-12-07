@@ -41,16 +41,17 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Setup Node.js 20.x
+      # Node 24 e a versao que a Vercel roda (engines no package.json da raiz).
+      - name: Setup Node.js 24.x
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: package-lock.json
 
+      # Mesma instalacao da Vercel: pela raiz (workspace backend), com o package-lock.json da raiz.
       - name: Install Dependencies
-        working-directory: ./backend
-        run: npm ci --workspaces=false
+        run: npm ci
 
       - name: Run ESLint (falha em erros)
         working-directory: ./backend
@@ -63,8 +64,7 @@ jobs:
         run: npx eslint src/ tests/ --max-warnings 0
 
       - name: Audit de dependencias de producao
-        working-directory: ./backend
-        run: npm audit --omit=dev --audit-level=high --workspaces=false
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Aplicar schema e migracoes no Postgres de teste
         working-directory: ./backend
@@ -88,10 +88,10 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Setup Node.js 20.x
+      - name: Setup Node.js 24.x
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: 24
 
       # public/ e gerado por `npm run build` (frontend/ com ?v=hash nas referencias). O job refaz o build
       # numa pasta temporaria e falha se public/ commitado divergir dele (arquivo a mais, a menos ou com

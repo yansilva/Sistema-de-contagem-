@@ -4,6 +4,11 @@
 const Historico = {
   contagens: [],
   idsEmAberto: [],
+  // Paginação como a de Consulta: o servidor só devolve a página pedida e "Próxima" existe se a página veio cheia.
+  pagina: 1,
+  limite: 20,
+  temProxima: false,
+  _requisicao: 0,
 
   /** Só o administrador da empresa (e papéis legados) apaga; super_admin e funcionário não. */
   podeApagar() {
@@ -138,12 +143,15 @@ const Historico = {
       listaEl.innerHTML = '<div role="status" aria-live="polite" style="text-align:center; padding:30px; color:var(--cor-texto-mudo)"><span class="spinner" aria-hidden="true"></span> Carregando histórico...</div>';
     }
 
+    const requisicao = ++this._requisicao;
     let res;
     try {
-      res = await API.get('/contagens');
+      res = await API.get(`/contagens?page=${this.pagina}&limit=${this.limite}`);
     } finally {
       listaEl?.removeAttribute?.('aria-busy');
     }
+    // Cliques rápidos em Anterior/Próxima: só a última resposta vale.
+    if (requisicao !== this._requisicao) return;
 
     if (!res || !res.success || !res.data) {
       if (listaEl) {
@@ -153,6 +161,13 @@ const Historico = {
     }
 
     this.contagens = res.data.contagens || [];
+    // Apagar a última contagem de uma página deixa a página vazia: volta para a anterior.
+    if (this.contagens.length === 0 && this.pagina > 1) {
+      this.pagina -= 1;
+      return this.carregar();
+    }
+    this.temProxima = this.contagens.length === this.limite;
+    this.atualizarPaginacao();
 
     if (counterEl) {
       counterEl.textContent = this.contagens.length;
@@ -176,6 +191,25 @@ const Historico = {
     }
 
     this.renderizar();
+  },
+
+  mudarPagina(direcao) {
+    if (direcao > 0 && !this.temProxima) return;
+    if (direcao < 0 && this.pagina <= 1) return;
+    this.pagina += direcao > 0 ? 1 : -1;
+    return this.carregar();
+  },
+
+  atualizarPaginacao() {
+    const controles = document.getElementById('historico-paginacao');
+    if (!controles) return;
+    const anterior = document.getElementById('historico-pagina-anterior');
+    const proxima = document.getElementById('historico-pagina-proxima');
+    const rotulo = document.getElementById('historico-pagina-atual');
+    if (anterior) anterior.disabled = this.pagina <= 1;
+    if (proxima) proxima.disabled = !this.temProxima;
+    if (rotulo) rotulo.textContent = `Página ${this.pagina}`;
+    controles.hidden = this.pagina <= 1 && !this.temProxima;
   },
 
   /**

@@ -975,6 +975,7 @@ function switchTab(tabId, opcoes) {
   if (tabId === 'produtos') {
     Produtos.carregar();
   } else if (tabId === 'historico') {
+    Historico.pagina = 1;
     Historico.carregar();
   } else if (tabId === 'usuarios' && typeof Usuarios !== 'undefined') {
     Usuarios.carregar();
@@ -1220,14 +1221,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       Contagens.filtrarProdutores(e.target.value);
     }, 250));
   }
-
-  // 3. Fechar sugestões ao clicar fora
-  document.addEventListener('click', (e) => {
-    const box = document.getElementById('sugestoes-fornecedor');
-    if (box && !e.target.closest('.fornecedor-search')) {
-      box.classList.remove('show');
-    }
-  });
 
   // 3b. Gerenciador genérico de modais (role, foco, retorno de foco)
   iniciarGerenciadorModais();
