@@ -109,9 +109,6 @@ CREATE TABLE IF NOT EXISTS contagens (
   empresa_id UUID NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
   iniciado_por UUID REFERENCES usuarios(id) ON DELETE SET NULL,
   finalizado_por UUID REFERENCES usuarios(id) ON DELETE SET NULL,
-  reaberto_por UUID REFERENCES usuarios(id) ON DELETE SET NULL,
-  motivo_reabertura VARCHAR(500),
-  revisao INTEGER DEFAULT 1 NOT NULL,
   iniciado_em TIMESTAMPTZ DEFAULT NOW(),
   finalizado_em TIMESTAMPTZ,
   tem_diferenca BOOLEAN DEFAULT FALSE NOT NULL,
@@ -174,7 +171,8 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
   usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   token_hash VARCHAR(64) UNIQUE NOT NULL,
   revogado BOOLEAN DEFAULT FALSE NOT NULL,
-  substituido_por VARCHAR(64),
+  substituido_por VARCHAR(64), -- hash do token que substituiu este na rotação
+  substituido_em TIMESTAMPTZ,  -- quando foi trocado: dentro da janela, reenvio do mesmo token não é roubo
   expira_em TIMESTAMPTZ NOT NULL,
   criado_em TIMESTAMPTZ DEFAULT NOW()
 );

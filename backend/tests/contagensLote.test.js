@@ -165,8 +165,8 @@ describe('Contagens em lote (salvar-progresso, finalizar, listar)', () => {
       expect(chamadas(client, 'SELECT id, codigo, nome, estoque_atual FROM produtos')).toHaveLength(1);
       const inserts = chamadas(client, 'INSERT INTO contagem_itens');
       expect(inserts).toHaveLength(1);
-      // peças: sem referência de estoque; quantidade nula preservada
-      expect(inserts[0][1]).toEqual([fornecedorId, P2, 'NOVO', 'Peça nova', null, null]);
+      // peças: sem referência de estoque; quantidade nula preservada; autor é quem salvou
+      expect(inserts[0][1]).toEqual([fornecedorId, P2, 'NOVO', 'Peça nova', null, null, funcionarioId]);
     });
 
     it('UPPERCASE no UUID de entrada ainda casa com o retorno minúsculo do Postgres', async () => {

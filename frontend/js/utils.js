@@ -213,6 +213,7 @@ const Rotulos = {
     login_falha: 'Falha no login',
     logout: 'Saída do sistema',
     sessao_comprometida: 'Sessão comprometida',
+    refresh_reenvio_tolerado: 'Renovação de sessão repetida (conexão instável)',
     senha_alterada: 'Senha alterada',
     senha_redefinida: 'Senha redefinida',
     senha_temporaria_definida_superadmin: 'Senha temporária definida pelo Super Admin',

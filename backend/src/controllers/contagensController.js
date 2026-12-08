@@ -386,6 +386,7 @@ async function salvarProgresso(req, res, next) {
       // NULL = não contado; 0 = contado zero unidades. Os casts mantêm o NULL tipado.
       // estoque_referencia é o estoque_atual do produto no instante em que a quantidade muda
       // (peças não usam referência). Quantidade igual à gravada mantém a referência anterior.
+      // contado_por segue a mesma regra: fica com quem digitou o número que está gravado.
       const upd = await client.query(
         `UPDATE contagem_itens AS ci
          SET quantidade_contada = v.qtd,
@@ -394,11 +395,12 @@ async function salvarProgresso(req, res, next) {
                WHEN $5::boolean OR v.qtd IS NOT DISTINCT FROM ci.quantidade_contada THEN ci.estoque_referencia
                ELSE COALESCE((SELECT p.estoque_atual FROM produtos p WHERE p.id = ci.produto_id AND p.empresa_id = $6::uuid), 0)
              END,
+             contado_por = CASE WHEN v.qtd IS NOT DISTINCT FROM ci.quantidade_contada THEN ci.contado_por ELSE $7::uuid END,
              contado_em = NOW()
          FROM unnest($2::uuid[], $3::integer[], $4::integer[]) AS v(produto_id, qtd, venc)
          WHERE ci.contagem_fornecedor_id = $1 AND ci.produto_id = v.produto_id
          RETURNING ci.produto_id`,
-        [fornecedorId, produtoIds, quantidades, vencidas, tipo === 'pecas_queijo', req.empresaId]
+        [fornecedorId, produtoIds, quantidades, vencidas, tipo === 'pecas_queijo', req.empresaId, req.usuario.id]
       );
       const casados = new Set(upd.rows.map(row => chaveProduto(row.produto_id)));
 
@@ -425,9 +427,9 @@ async function salvarProgresso(req, res, next) {
         const p = prod.rows[0];
         await client.query(
           `INSERT INTO contagem_itens
-           (contagem_fornecedor_id, produto_id, codigo, nome, estoque_referencia, quantidade_contada, contado_em)
-           VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-          [fornecedorId, p.id, p.codigo, p.nome, tipo === 'pecas_queijo' ? null : (p.estoque_atual ?? 0), qtd]
+           (contagem_fornecedor_id, produto_id, codigo, nome, estoque_referencia, quantidade_contada, contado_em, contado_por)
+           VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)`,
+          [fornecedorId, p.id, p.codigo, p.nome, tipo === 'pecas_queijo' ? null : (p.estoque_atual ?? 0), qtd, req.usuario.id]
         );
       }
 
@@ -616,10 +618,10 @@ async function finalizar(req, res, next) {
       // Finalizar contagem
       const finalResult = await client.query(
         `UPDATE contagens
-         SET status = 'finalizada', finalizado_em = NOW(), tem_diferenca = $1
+         SET status = 'finalizada', finalizado_em = NOW(), tem_diferenca = $1, finalizado_por = $3
          WHERE id = $2
          RETURNING id, tipo, iniciado_em, finalizado_em, tem_diferenca, status`,
-        [temDiferencaGlobal, id]
+        [temDiferencaGlobal, id, req.usuario.id]
       );
 
       // Auditoria: contagem finalizada

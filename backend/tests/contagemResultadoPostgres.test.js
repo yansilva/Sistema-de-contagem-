@@ -19,6 +19,7 @@ integration('Resultado da contagem (sobra, falta, sem diferença) — PostgreSQL
   let empresaId;
   let adminToken;
   let funcionarioToken;
+  const usuarioIds = {};
   const empresasDaFixture = [];
 
   // Cada item: { estoque, contado } (contado null = não contado). Um produtor por contagem.
@@ -70,6 +71,7 @@ integration('Resultado da contagem (sobra, falta, sem diferença) — PostgreSQL
         'INSERT INTO usuarios(empresa_id,nome,email,senha_hash,papel) VALUES($1,$2,$3,$4,$2) RETURNING id',
         [empresaId, papel, `${papel}-${Date.now()}@resultado.invalid`, hash]
       )).rows[0].id;
+      usuarioIds[papel] = usuarioId;
       const token = gerarAccessToken({ id: usuarioId, empresa_id: empresaId, versao_sessao: 1 });
       if (papel === 'administrador') adminToken = token; else funcionarioToken = token;
     }
@@ -155,6 +157,30 @@ integration('Resultado da contagem (sobra, falta, sem diferença) — PostgreSQL
       expect(texto).toContain('"sobra"');
       expect(texto).toContain('"estoque_referencia":17');
     }
+  });
+
+  it('grava quem digitou cada quantidade (só quando ela muda) e quem finalizou', async () => {
+    const { contagemId, itemIds } = await criarContagem([{ estoque: 5, contado: null }, { estoque: 5, contado: null }]);
+    const produtoIds = (await mockPool.query(
+      'SELECT produto_id FROM contagem_itens WHERE id = ANY($1::uuid[]) ORDER BY codigo', [itemIds]
+    )).rows.map((r) => r.produto_id);
+    const salvar = (token, qtds) => request(app)
+      .put(`/api/contagens/${contagemId}/salvar-progresso`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ fornecedor: 'Queijaria', itens: produtoIds.map((id, i) => ({ produto_id: id, quantidade_contada: qtds[i] })) });
+
+    expect((await salvar(funcionarioToken, [3, 4])).status).toBe(200);
+    // O administrador reenvia o 3 sem mudar e troca o 4 por 6: só o segundo item passa a ser dele.
+    expect((await salvar(adminToken, [3, 6])).status).toBe(200);
+    expect((await finalizar(contagemId, funcionarioToken)).status).toBe(200);
+
+    const autores = (await mockPool.query(
+      'SELECT id, contado_por FROM contagem_itens WHERE id = ANY($1::uuid[])', [itemIds]
+    )).rows;
+    expect(autores.find((r) => r.id === itemIds[0]).contado_por).toBe(usuarioIds.funcionario);
+    expect(autores.find((r) => r.id === itemIds[1]).contado_por).toBe(usuarioIds.administrador);
+    expect((await mockPool.query('SELECT finalizado_por FROM contagens WHERE id = $1', [contagemId])).rows[0].finalizado_por)
+      .toBe(usuarioIds.funcionario);
   });
 
   it('finalizar duas vezes: a segunda recusa e o resultado não muda', async () => {

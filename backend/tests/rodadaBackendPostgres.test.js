@@ -79,6 +79,8 @@ integration('Rodada do backend — Postgres real', () => {
     if (!mockPool) return;
     try {
       await mockPool.query('DELETE FROM audit_logs WHERE empresa_id = ANY($1::uuid[]) OR empresa_afetada_id = ANY($1::uuid[])', [empresasDaFixture]);
+      // Contagens antes da empresa: o SET NULL de contado_por não pode cruzar com a cascata dos itens.
+      await mockPool.query('DELETE FROM contagens WHERE empresa_id = ANY($1::uuid[])', [empresasDaFixture]);
       await mockPool.query('DELETE FROM empresas WHERE id = ANY($1::uuid[])', [empresasDaFixture]);
     } finally {
       await mockPool.end();

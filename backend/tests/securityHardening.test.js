@@ -153,7 +153,7 @@ describe('Hardening de segurança do backend', () => {
       expect(registro[0]).toBe('BEGIN');
       expect(registro).toContain('COMMIT');
       expect(registro.some((s) => /FOR UPDATE OF rt/.test(s))).toBe(true);
-      expect(registro.some((s) => /SET revogado = TRUE WHERE id = \$1 AND revogado = FALSE RETURNING id/.test(s))).toBe(true);
+      expect(registro.some((s) => /SET revogado = TRUE,[\s\S]*WHERE id = \$1 AND revogado = FALSE RETURNING id/.test(s))).toBe(true);
     });
 
     it('perder a corrida (nenhuma linha consumida) trata a sessão como comprometida', async () => {

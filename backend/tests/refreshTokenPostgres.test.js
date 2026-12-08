@@ -114,19 +114,91 @@ integration('Refresh token — PostgreSQL real', () => {
     expect(novo.revogado).toBe(false);
   });
 
-  it('reuso do token antigo revoga todas as sessões do usuário (SESSAO_COMPROMETIDA)', async () => {
+  const versaoSessao = async (usuarioId) =>
+    (await mockPool.query('SELECT versao_sessao FROM usuarios WHERE id = $1', [usuarioId])).rows[0].versao_sessao;
+
+  it('resposta da troca perdida: reenviar o mesmo token logo depois renova sem derrubar a sessão', async () => {
+    const usuarioId = await criarUsuario();
+    const outroAparelho = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
+    const valido = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
+    const perdida = await renovar(valido); // o servidor trocou, mas o celular nunca recebeu
+    expect(perdida.status).toBe(200);
+
+    const reenvio = await renovar(valido);
+
+    expect(reenvio.status).toBe(200);
+    expect(reenvio.body.data.refreshToken).not.toBe(perdida.body.data.refreshToken);
+    expect(await versaoSessao(usuarioId)).toBe(1); // nada foi invalidado
+    // O substituto que nunca chegou é revogado; o novo e o do outro aparelho seguem valendo.
+    const revogado = async (token) =>
+      (await mockPool.query('SELECT revogado FROM refresh_tokens WHERE token_hash = $1', [hashToken(token)])).rows[0].revogado;
+    expect(await revogado(perdida.body.data.refreshToken)).toBe(true);
+    expect(await revogado(outroAparelho)).toBe(false);
+    expect((await renovar(reenvio.body.data.refreshToken)).status).toBe(200);
+  });
+
+  it('o substituto que nunca chegou, se aparecer depois, é tratado como roubo', async () => {
+    const usuarioId = await criarUsuario();
+    const valido = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
+    const perdida = await renovar(valido);
+    expect((await renovar(valido)).status).toBe(200);
+
+    const r = await renovar(perdida.body.data.refreshToken);
+
+    expect(r.body.code).toBe('SESSAO_COMPROMETIDA');
+    expect((await tokensDe(usuarioId)).every((t) => t.revogado === true)).toBe(true);
+  });
+
+  it('o token reenviado continua valendo enquanto a janela não fecha, mesmo se a 2ª resposta também se perder', async () => {
+    const usuarioId = await criarUsuario();
+    const valido = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
+    expect((await renovar(valido)).status).toBe(200);
+    expect((await renovar(valido)).status).toBe(200);
+
+    const terceiro = await renovar(valido);
+
+    expect(terceiro.status).toBe(200);
+    expect((await renovar(terceiro.body.data.refreshToken)).status).toBe(200);
+  });
+
+  it('reuso do token antigo depois que o substituto já foi usado revoga tudo (SESSAO_COMPROMETIDA)', async () => {
     const usuarioId = await criarUsuario();
     const valido = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
     const rotacao = await renovar(valido);
     expect(rotacao.status).toBe(200);
+    expect((await renovar(rotacao.body.data.refreshToken)).status).toBe(200); // o cliente legítimo seguiu em frente
 
     const reuso = await renovar(valido);
 
     expect(reuso.status).toBe(401);
     expect(reuso.body.code).toBe('SESSAO_COMPROMETIDA');
     expect((await tokensDe(usuarioId)).every((t) => t.revogado === true)).toBe(true);
-    // O token emitido na rotação também deixa de valer.
+    expect(await versaoSessao(usuarioId)).toBe(2);
+  });
+
+  it('reuso fora da janela de reenvio revoga tudo, mesmo com o substituto sem uso', async () => {
+    const usuarioId = await criarUsuario();
+    const valido = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
+    const rotacao = await renovar(valido);
+    expect(rotacao.status).toBe(200);
+    await mockPool.query("UPDATE refresh_tokens SET substituido_em = NOW() - INTERVAL '3 minutes' WHERE token_hash = $1", [hashToken(valido)]);
+
+    const reuso = await renovar(valido);
+
+    expect(reuso.body.code).toBe('SESSAO_COMPROMETIDA');
     expect((await renovar(rotacao.body.data.refreshToken)).status).toBe(401);
+  });
+
+  it('depois do logout, reenviar o token antigo não ressuscita a sessão', async () => {
+    const usuarioId = await criarUsuario();
+    const valido = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
+    const rotacao = await renovar(valido);
+    await mockPool.query('UPDATE refresh_tokens SET revogado = TRUE WHERE token_hash = $1', [hashToken(rotacao.body.data.refreshToken)]);
+
+    const reuso = await renovar(valido);
+
+    expect(reuso.status).toBe(401);
+    expect(reuso.body.code).toBe('SESSAO_COMPROMETIDA');
   });
 
   it('usuário desativado não renova, mesmo com refresh dentro do prazo', async () => {

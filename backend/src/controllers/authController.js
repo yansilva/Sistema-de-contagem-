@@ -13,7 +13,9 @@ const SALT_ROUNDS = 12;
 // Não corresponde a nenhuma senha real; evita bcrypt.hashSync (bloqueante) no carregamento do módulo.
 const DUMMY_BCRYPT_HASH = '$2a$12$IJeVus/S4wE2hqjqcfw1D.rsupwYoRrwOaMR3axaTTVkD/0r7vWyS';
 // Mesma mensagem para e-mail inexistente, senha errada e conta inativa, sem revelar qual deles ocorreu.
-const MENSAGEM_CREDENCIAIS_INVALIDAS = 'E-mail ou senha incorretos. Confira os dados ou fale com o administrador da sua empresa.';
+// Quanto tempo depois da troca o mesmo refresh token ainda pode ser reenviado (resposta perdida na rede).
+const JANELA_REENVIO_REFRESH_S = 120;
+const MENSAGEM_CREDENCIAIS_INVALIDAS ='E-mail ou senha incorretos. Confira os dados ou fale com o administrador da sua empresa.';
 
 /**
  * POST /api/auth/login
@@ -129,7 +131,8 @@ async function refresh(req, res, next) {
 
     // FOR UPDATE serializa requisições concorrentes com o mesmo refresh token
     const result = await client.query(
-      `SELECT rt.id, rt.usuario_id, rt.revogado, rt.expira_em,
+      `SELECT rt.id, rt.usuario_id, rt.revogado, rt.expira_em, rt.substituido_por,
+              rt.substituido_em > NOW() - make_interval(secs => $2) AS reenvio_na_janela,
               u.empresa_id, u.papel, u.nome, u.email, u.ativo, u.must_change_password, u.versao_sessao,
               e.status, e.plano, e.trial_expira_em, e.excluida_em
        FROM refresh_tokens rt
@@ -137,7 +140,7 @@ async function refresh(req, res, next) {
        JOIN empresas e ON e.id = u.empresa_id
        WHERE rt.token_hash = $1
        FOR UPDATE OF rt`,
-      [tokenHash]
+      [tokenHash, JANELA_REENVIO_REFRESH_S]
     );
 
     if (result.rows.length === 0) {
@@ -177,8 +180,19 @@ async function refresh(req, res, next) {
       );
     };
 
+    // Reenvio tolerado: a resposta da troca se perdeu (4G fraco) e o cliente manda o mesmo token de novo.
+    // Só vale logo após a troca e se o substituto ainda não foi usado; senão é reuso (roubo).
+    let substitutoNaoUsado = null;
     if (row.revogado) {
-      await sessaoComprometida('Reutilização de refresh token revogado, todas as sessões invalidadas.');
+      if (row.reenvio_na_janela && row.substituido_por) {
+        substitutoNaoUsado = (await client.query(
+          'SELECT id FROM refresh_tokens WHERE token_hash = $1 AND usuario_id = $2 AND revogado = FALSE FOR UPDATE',
+          [row.substituido_por, row.usuario_id]
+        )).rows[0] || null;
+      }
+      if (!substitutoNaoUsado) {
+        await sessaoComprometida('Reutilização de refresh token revogado, todas as sessões invalidadas.');
+      }
     }
 
     if (row.ativo === false) {
@@ -189,17 +203,37 @@ async function refresh(req, res, next) {
       throw new UnauthorizedError('Refresh token expirado.', 'TOKEN_EXPIRADO');
     }
 
-    // Consumo condicional (single-use): só uma requisição consegue passar de FALSE para TRUE
-    const consumo = await client.query(
-      'UPDATE refresh_tokens SET revogado = TRUE WHERE id = $1 AND revogado = FALSE RETURNING id',
-      [row.id]
-    );
-    if (!consumo.rows || consumo.rows.length === 0) {
-      await sessaoComprometida('Refresh token consumido por outra requisição concorrente, todas as sessões invalidadas.');
-    }
-
     const { token: novoRefreshTokenRaw, expiraEm } = gerarRefreshToken();
     const novoTokenHash = hashToken(novoRefreshTokenRaw);
+
+    if (substitutoNaoUsado) {
+      // O substituto nunca chegou ao cliente: é revogado sem janela própria (se aparecer depois, é roubo)
+      // e o token reenviado passa a apontar para o novo. A janela segue contando da primeira troca.
+      await client.query('UPDATE refresh_tokens SET revogado = TRUE WHERE id = $1', [substitutoNaoUsado.id]);
+      await client.query('UPDATE refresh_tokens SET substituido_por = $2 WHERE id = $1', [row.id, novoTokenHash]);
+      await auditService.registrar(client, req.auditContext || {}, {
+        escopo: 'seguranca',
+        empresaId: row.empresa_id,
+        atorTipo: 'usuario_empresa',
+        atorId: row.usuario_id,
+        atorPapel: row.papel,
+        atorRotulo: row.email,
+        acao: 'refresh_reenvio_tolerado',
+        entidade: 'sessao',
+        entidadeId: row.usuario_id,
+        eventoChave: `refresh_reenvio_${row.id}`
+      });
+    } else {
+      // Consumo condicional (single-use): só uma requisição consegue passar de FALSE para TRUE
+      const consumo = await client.query(
+        `UPDATE refresh_tokens SET revogado = TRUE, substituido_por = $2, substituido_em = NOW()
+         WHERE id = $1 AND revogado = FALSE RETURNING id`,
+        [row.id, novoTokenHash]
+      );
+      if (!consumo.rows || consumo.rows.length === 0) {
+        await sessaoComprometida('Refresh token consumido por outra requisição concorrente, todas as sessões invalidadas.');
+      }
+    }
 
     await client.query(
       `INSERT INTO refresh_tokens (usuario_id, token_hash, expira_em)
