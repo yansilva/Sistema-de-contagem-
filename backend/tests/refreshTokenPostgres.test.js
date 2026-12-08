@@ -218,4 +218,23 @@ integration('Refresh token — PostgreSQL real', () => {
     expect(r.status).toBe(401);
     expect(r.body.code).toBe('REFRESH_INVALIDO');
   });
+
+  it('login apaga os refresh vencidos do usuário e mantém os revogados no prazo (detecção de roubo)', async () => {
+    const usuarioId = await criarUsuario();
+    const outroId = await criarUsuario();
+    const { email } = (await mockPool.query('SELECT email FROM usuarios WHERE id = $1', [usuarioId])).rows[0];
+    await criarRefresh(usuarioId, { minutosParaExpirar: -5 });
+    await criarRefresh(usuarioId, { minutosParaExpirar: -60 * 24, revogado: true });
+    const revogadoNoPrazo = await criarRefresh(usuarioId, { minutosParaExpirar: 60, revogado: true });
+    const valido = await criarRefresh(usuarioId, { minutosParaExpirar: 60 });
+    await criarRefresh(outroId, { minutosParaExpirar: -5 });
+
+    const r = await request(app).post('/api/auth/login').send({ email, senha: 'TesteSegura123' });
+
+    expect(r.status).toBe(200);
+    const hashes = (await tokensDe(usuarioId)).map((t) => t.token_hash);
+    expect(hashes).toHaveLength(3); // revogado no prazo + válido + o do login
+    expect(hashes).toEqual(expect.arrayContaining([hashToken(revogadoNoPrazo), hashToken(valido), hashToken(r.body.data.refreshToken)]));
+    expect(await tokensDe(outroId)).toHaveLength(1); // o login de um não mexe nos tokens de outro
+  });
 });

@@ -16,6 +16,12 @@ const DUMMY_BCRYPT_HASH = '$2a$12$IJeVus/S4wE2hqjqcfw1D.rsupwYoRrwOaMR3axaTTVkD/
 const JANELA_REENVIO_REFRESH_S = 120;
 const MENSAGEM_CREDENCIAIS_INVALIDAS ='E-mail ou senha incorretos. Confira os dados ou fale com o administrador da sua empresa.';
 
+// Apaga só os refresh tokens vencidos do usuário (no login e no logout). Os revogados ainda no prazo
+// ficam: são eles que denunciam o reuso de um token roubado (sessaoComprometida no refresh).
+async function apagarRefreshVencidos(usuarioId) {
+  await query('DELETE FROM refresh_tokens WHERE usuario_id = $1 AND expira_em < NOW()', [usuarioId]);
+}
+
 /**
  * POST /api/auth/login
  * Autentica email + senha, retorna tokens + dados do usuário e empresa
@@ -50,6 +56,7 @@ async function login(req, res, next) {
     const tokenHash = hashToken(rawRefreshToken);
 
     // Salvar hash do refresh token no banco
+    await apagarRefreshVencidos(usuario.id);
     await query(
       `INSERT INTO refresh_tokens (usuario_id, token_hash, expira_em)
        VALUES ($1, $2, $3)`,
@@ -278,10 +285,7 @@ async function logout(req, res, next) {
     }
 
     if (req.usuario && req.usuario.id) {
-      await query(
-        'DELETE FROM refresh_tokens WHERE usuario_id = $1 AND expira_em < NOW()',
-        [req.usuario.id]
-      );
+      await apagarRefreshVencidos(req.usuario.id);
 
       // Auditoria: logout
       try {

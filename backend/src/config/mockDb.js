@@ -522,8 +522,9 @@ async function executeMockQuery(sql, params = []) {
   }
 
   if (norm.startsWith('DELETE FROM refresh_tokens')) {
+    // Igual ao SQL real: só os vencidos do usuário.
     const userId = params[0];
-    state.refreshTokens = state.refreshTokens.filter((r) => r.usuario_id !== userId);
+    state.refreshTokens = state.refreshTokens.filter((r) => r.usuario_id !== userId || new Date(r.expira_em) >= new Date());
     return { rows: [] };
   }
 
