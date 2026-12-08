@@ -88,7 +88,6 @@ npm run seed:superadmin
 | `DATABASE_URL` | Sua URL do Supabase Pooler: `postgresql://postgres.[REF]:[SENHA]@aws-0-sa-east-1.pooler.supabase.com:5432/postgres` |
 | `JWT_SECRET` | Uma chave segura com mais de 32 caracteres (ex: `f8a4c9b2e1d047385960abcedf1234567890abcdef1234567890abcdef123456`) |
 | `NODE_ENV` | `production` |
-| `ALLOW_PUBLIC_REGISTRATION` | `false` |
 | `JWT_EXPIRA_EM` | `15m` |
 | `REFRESH_TOKEN_EXPIRA_DIAS` | `30` |
 | `APP_PUBLIC_URL` | URL pública HTTPS do projeto, usada futuramente nos links de recuperação |

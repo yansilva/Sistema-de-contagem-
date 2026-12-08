@@ -35,44 +35,6 @@ describe('Autenticação, Onboarding & Refresh Token com Rotação', () => {
     }));
   });
 
-  it('POST /api/auth/registro — deve realizar onboarding da empresa e do primeiro administrador', async () => {
-    db.query
-      .mockResolvedValueOnce({ rows: [] }) // verifica se email usuario existe
-      .mockResolvedValueOnce({ rows: [] }) // verifica se email empresa existe
-      .mockResolvedValueOnce({
-        rows: [{ id: mockEmpresaId, nome: 'Empresa Teste Onboarding', plano: 'ativo' }]
-      }) // insere empresa
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            id: mockUserId,
-            nome: 'Administrador Silva',
-            email: 'admin@empresa.com',
-            papel: 'administrador',
-            ativo: true,
-            must_change_password: false
-          }
-        ]
-      }) // insere usuario
-      .mockResolvedValueOnce({ rows: [] }); // insere refresh token
-
-    const res = await request(app)
-      .post('/api/auth/registro')
-      .send({
-        empresa_nome: 'Empresa Teste Onboarding',
-        nome: 'Administrador Silva',
-        email: 'admin@empresa.com',
-        senha: 'SenhaForte@123'
-      });
-
-    expect(res.statusCode).toBe(201);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data).toHaveProperty('accessToken');
-    expect(res.body.data).toHaveProperty('refreshToken');
-    expect(res.body.data.usuario.papel).toBe('administrador');
-    expect(res.body.data.empresa.nome).toBe('Empresa Teste Onboarding');
-  });
-
   it('POST /api/auth/login — deve autenticar com sucesso e retornar tokens e flag mustChangePassword', async () => {
     db.query
       .mockResolvedValueOnce({

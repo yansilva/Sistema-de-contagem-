@@ -6,5 +6,4 @@ tests/
 backend/tests/
 iniciar-servidor.bat
 docker-compose.yml
-Dockerfile
 *.log

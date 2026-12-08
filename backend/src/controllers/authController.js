@@ -3,7 +3,6 @@ const { query, getClient } = require('../config/db');
 const { withTransaction } = require('../config/transaction');
 const { gerarAccessToken, gerarRefreshToken, hashToken } = require('../config/jwt');
 const { UnauthorizedError, NotFoundError, ValidationError } =require('../errors/AppError');
-const { registrar: registrarEmpresa } = require('./empresasController');
 const auditService = require('../services/auditService');
 const { validarAcessoConta } = require('../services/acessoService');
 const { registrarFalhaLogin, limparFalhasLogin } = require('../middlewares/rateLimiter');
@@ -405,6 +404,5 @@ module.exports = {
   refresh,
   logout,
   me,
-  alterarSenha,
-  registro: registrarEmpresa
+  alterarSenha
 };

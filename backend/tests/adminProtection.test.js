@@ -150,29 +150,22 @@ describe('Fase 1: Proteção de Administrador, RBAC e Super Admin', () => {
     expect(res.body.code).toBe('CONCESSAO_SUPERADMIN_PROIBIDA');
   });
 
-  it('deve bloquear cadastro público de empresas se ALLOW_PUBLIC_REGISTRATION=false em produção', async () => {
-    const oldNodeEnv = process.env.NODE_ENV;
-    const oldAllow = process.env.ALLOW_PUBLIC_REGISTRATION;
+  it('não existe cadastro público de empresas: /api/auth/registro é 404 e não grava nada', async () => {
+    const empresasAntes = state.empresas.length;
+    const usuariosAntes = state.usuarios.length;
 
-    try {
-      process.env.NODE_ENV = 'production';
-      process.env.ALLOW_PUBLIC_REGISTRATION = 'false';
+    const res = await request(app)
+      .post('/api/auth/registro')
+      .send({
+        empresa_nome: 'Tentativa Invasão',
+        nome: 'Invasor',
+        email: 'invasor@teste.com',
+        senha: 'SenhaForte@123'
+      });
 
-      const res = await request(app)
-        .post('/api/auth/registro')
-        .send({
-          empresa_nome: 'Tentativa Invasão',
-          nome: 'Invasor',
-          email: 'invasor@teste.com',
-          senha: 'SenhaForte@123'
-        });
-
-      expect(res.statusCode).toBe(403);
-      expect(res.body.code).toBe('CADASTRO_PUBLICO_DESABILITADO');
-    } finally {
-      process.env.NODE_ENV = oldNodeEnv;
-      process.env.ALLOW_PUBLIC_REGISTRATION = oldAllow;
-    }
+    expect(res.statusCode).toBe(404);
+    expect(state.empresas).toHaveLength(empresasAntes);
+    expect(state.usuarios).toHaveLength(usuariosAntes);
   });
 
   it('bootstrapSuperAdmin deve provisionar super_admin de plataforma com segurança', async () => {

@@ -32,11 +32,6 @@
   "jest": {
     "setupFiles": ["<rootDir>/tests/helpers/setupEnv.js"]
   },
-  "overrides": {
-    "uuid": "^11.1.1",
-    "qs": "^6.16.0",
-    "brace-expansion": "^5.0.8"
-  },
   "devDependencies": {
     "eslint": "^9.10.0",
     "jest": "^29.7.0",

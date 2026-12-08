@@ -32,62 +32,7 @@ services:
     networks:
       - inventory_network
 
-  # ============================================================================
-  # Aplicação SaaS (API REST + Frontend Modular)
-  # ============================================================================
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: inventory_api
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    read_only: true
-    tmpfs:
-      - /tmp
-    depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      - "3002:3002"
-    environment:
-      PORT: 3002
-      NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/estoque_db
-      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no .env da raiz (mínimo 32 caracteres)}
-      JWT_EXPIRA_EM: 15m
-      REFRESH_TOKEN_EXPIRA_DIAS: 30
-      FRONTEND_URL: http://localhost:3002
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3002/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    networks:
-      - inventory_network
-
-  # ============================================================================
-  # Migracoes versionadas (nao sobe junto com o stack). Com o db saudavel, rode:
-  #   docker compose --profile tools run --rm migrate
-  # ============================================================================
-  migrate:
-    profiles: [tools]
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command: ["node", "src/scripts/migrate.js"]
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/estoque_db
-      DATABASE_SSL: "false"
-    networks:
-      - inventory_network
+# A API roda na máquina (npm run dev) ou na Vercel; aqui fica só o banco local.
 
 volumes:
   pgdata:

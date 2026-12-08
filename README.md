@@ -27,39 +27,34 @@ Plataforma multi-tenant para contagem física de estoque, conciliação com o sa
 | `api/` | Entrada serverless da Vercel (`api/index.js` carrega o Express de `backend/`). |
 | `docs/` | Guia de deploy (`VERCEL_DEPLOYMENT.md`), imagens e planos de trabalho. |
 | `.github/workflows/ci.yml` | Pipeline de CI. |
-| `Dockerfile`, `docker-compose.yml` | Imagem da aplicação (API + frontend) e stack local com PostgreSQL. |
+| `docker-compose.yml` | PostgreSQL 16 local (só o banco; a API roda com Node). |
 | `vercel.json` | Roteamento, cabeçalhos e função da Vercel. |
 | `.local/`, `.worktrees/`, `.tmp/`, `graphify-out/` | Uso local e ferramentas; ficam fora do Git ou são descartáveis. |
 
 ## Como rodar localmente
 
-Pré-requisitos: Node.js 20+ e PostgreSQL 16 (ou Docker).
+Pré-requisitos: Node.js 24 e PostgreSQL 16 (o Docker sobe o banco se você não tiver um).
 
-### Com Docker
+### Banco com Docker (opcional)
 
 ```bash
-cp .env.example .env        # preencha POSTGRES_PASSWORD e JWT_SECRET (mín. 32 caracteres)
-docker compose up --build -d
-docker compose --profile tools run --rm migrate   # aplica as migrações versionadas
+cp .env.example .env        # preencha POSTGRES_PASSWORD
+docker compose up -d        # sobe só o PostgreSQL em 127.0.0.1:5432
 ```
 
-- Aplicação: http://localhost:3002
-- Swagger: http://localhost:3002/api/docs
-- Health: http://localhost:3002/health
+Depois aponte `DATABASE_URL` do `backend/.env` para `postgresql://postgres:<senha>@localhost:5432/estoque_db` e siga os passos abaixo. O `seed.sql` montado no compose cria dados de demonstração e serve **apenas para desenvolvimento**; remova a linha correspondente em `docker-compose.yml` se o banco guardar dados reais.
 
-A porta 5432 do banco fica presa em `127.0.0.1`. O `seed.sql` montado no compose cria dados de demonstração e serve **apenas para desenvolvimento**; remova a linha correspondente em `docker-compose.yml` se o banco guardar dados reais.
-
-### Com Node direto
+### Aplicação
 
 ```bash
 npm install                      # na raiz (workspace backend)
 cp backend/.env.example backend/.env   # ajuste DATABASE_URL e JWT_SECRET
 npm run migrate                  # schema + migrações
 npm run seed:superadmin          # lê SUPER_ADMIN_EMAIL/SENHA/NOME do .env
-npm run dev                      # http://localhost:3002
+npm run dev                      # http://localhost:3002 (Swagger em /api/docs, health em /health)
 ```
 
-O backend serve o `frontend/` diretamente. O cadastro público de empresas está desligado (`ALLOW_PUBLIC_REGISTRATION=false`): entre como super admin e use **Nova empresa**.
+O backend serve o `frontend/` diretamente. Não há cadastro público de empresas: entre como super admin e use **Nova empresa**.
 
 No Windows, `npm start`/`npm run dev` podem iniciar um PostgreSQL local portátil em `.local/` quando ele existe e o `.env` aponta para `localhost:5432`. Se a porta 3002 estiver ocupada (`EADDRINUSE`), encerre a instância anterior ou use `netstat -ano | findstr :3002`.
 
@@ -103,9 +98,9 @@ A cada push/PR para `main`: instalação limpa, ESLint, `npm audit --omit=dev --
 
 ## Variáveis de ambiente (somente nomes)
 
-Backend (`backend/.env`, modelo em `backend/.env.example`): `PORT`, `NODE_ENV`, `DATABASE_URL` (ou `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`), `DATABASE_SSL`, `DB_SSL_REJECT_UNAUTHORIZED`, `DB_POOL_MAX`, `JWT_SECRET`, `JWT_EXPIRA_EM`, `REFRESH_TOKEN_EXPIRA_DIAS`, `FRONTEND_URL`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_SENHA`, `SUPER_ADMIN_NOME`, `ALLOW_PUBLIC_REGISTRATION`, `TEST_DATABASE_URL` (testes).
+Backend (`backend/.env`, modelo em `backend/.env.example`): `PORT`, `NODE_ENV`, `DATABASE_URL` (ou `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`), `DATABASE_SSL`, `DB_SSL_REJECT_UNAUTHORIZED`, `DB_POOL_MAX`, `JWT_SECRET`, `JWT_EXPIRA_EM`, `REFRESH_TOKEN_EXPIRA_DIAS`, `FRONTEND_URL`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_SENHA`, `SUPER_ADMIN_NOME`, `TEST_DATABASE_URL` (testes).
 
-Raiz (`.env`, usado pelo docker compose; modelo em `.env.example`): `POSTGRES_PASSWORD`, `JWT_SECRET`.
+Raiz (`.env`, usado pelo docker compose; modelo em `.env.example`): `POSTGRES_PASSWORD`.
 
 Nunca versione valores reais. Em produção, configure-os no painel do provedor.
 

@@ -1,5 +1,5 @@
 -- =============================================
 -- Seed: Ambiente Limpo / Produção
 -- O sistema inicia sem credenciais padrão ou empresas demo.
--- O primeiro acesso deve ser realizado via Onboarding (/api/auth/registro).
+-- O primeiro acesso é do super admin (npm run seed:superadmin), que cria as empresas em Nova empresa.
 -- =============================================

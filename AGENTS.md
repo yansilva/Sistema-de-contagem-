@@ -65,7 +65,7 @@ A Vercel serve `public/`. Depois de qualquer mudança em `frontend/`, rode `npm 
 ## Comandos
 - `npm run build`, `npm test`, `npm run lint` (raiz, delegam ao backend).
 - `npm run migrate`: aplica schema e migrações pendentes. Novas migrações vão em `backend/sql/migrations` com prefixo numérico crescente e rollback correspondente em `backend/sql/rollbacks`.
-- Docker: `docker compose up --build -d` e `docker compose --profile tools run --rm migrate`.
+- Docker: `docker compose up -d` sobe só o PostgreSQL local; a API roda com `npm run dev`.
 
 ## Política de testes
 Bug corrigido ou regra nova precisa de teste. Rode `npm test` e `npm run lint` antes de concluir. Testes de integração com Postgres usam `TEST_DATABASE_URL` e são ignorados sem ela.
