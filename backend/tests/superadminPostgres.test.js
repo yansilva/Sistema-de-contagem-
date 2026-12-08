@@ -78,6 +78,18 @@ integration('Super Admin — PostgreSQL isolado', () => {
     expect((await mockPool.query("SELECT 1 FROM schema_migrations WHERE nome = '013_remove_indices_redundantes.sql'")).rowCount).toBe(1);
   });
 
+  it('migração 014 tira contagem_fornecedores.contado_em de um banco antigo e o schema não a recria', async () => {
+    const temColuna = async () => (await mockPool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contagem_fornecedores' AND column_name = 'contado_em'"
+    )).rowCount;
+    await mockPool.query(fs.readFileSync(path.join(__dirname, '../sql/rollbacks/014_remove_contado_em_fornecedores.sql'), 'utf8'));
+    expect(await temColuna()).toBe(1);
+
+    await require('../src/scripts/migrate').runMigrations();
+    expect(await temColuna()).toBe(0);
+    expect((await mockPool.query("SELECT 1 FROM schema_migrations WHERE nome = '014_remove_contado_em_fornecedores.sql'")).rowCount).toBe(1);
+  });
+
   it('calcula métricas e pagina empresas no PostgreSQL sem contar a plataforma', async () => {
     const metricas = await request(app).get('/api/empresas/metricas/saas').set('Authorization',`Bearer ${token}`);
     expect(metricas.status).toBe(200);

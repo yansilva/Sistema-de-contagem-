@@ -23,12 +23,12 @@ async function listar(client,empresaId,recurso,{page=1,limit=20}={}) {
   const {rows}=await client.query(`SELECT ${campos} FROM ${tabela} WHERE ${filtro} ORDER BY ${ordem} LIMIT $2 OFFSET $3`,[empresaId,limit,(page-1)*limit]);
   return {items:recurso==='logs'?serializeAuditLogs(rows):rows,pagination:{total,page,limit,totalPages:Math.ceil(total/limit)}};
 }
-async function contagem(client,empresaId,id,usuario) {
+async function contagem(client,empresaId,id) {
   const {rows}=await client.query('SELECT * FROM contagens WHERE id=$1 AND empresa_id=$2',[id,empresaId]);
   if(!rows.length) throw new NotFoundError('Contagem não encontrada.');
   const fornecedores=await client.query(`SELECT cf.*,COALESCE(json_agg(ci) FILTER(WHERE ci.id IS NOT NULL),'[]') produtos
     FROM contagem_fornecedores cf LEFT JOIN contagem_itens ci ON ci.contagem_fornecedor_id=cf.id
     WHERE cf.contagem_id=$1 GROUP BY cf.id ORDER BY cf.fornecedor`,[id]);
-  return serializeContagemDetalhe(rows[0],fornecedores.rows,usuario);
+  return serializeContagemDetalhe(rows[0],fornecedores.rows);
 }
 module.exports={resumo,listar,contagem};

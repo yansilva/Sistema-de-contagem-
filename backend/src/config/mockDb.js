@@ -659,8 +659,7 @@ async function executeMockQuery(sql, params = []) {
         id: crypto.randomUUID(),
         contagem_id: contagemId,
         fornecedor: fornNome,
-        tem_diferenca: false,
-        contado_em: new Date().toISOString()
+        tem_diferenca: false
       };
       state.contagemFornecedores.push(forn);
       rows.push(forn);
@@ -788,7 +787,7 @@ async function executeMockQuery(sql, params = []) {
     };
   }
 
-  // SELECT cf.id, cf.fornecedor, cf.tem_diferenca, cf.contado_em, COALESCE(json_agg(...) FROM contagem_fornecedores cf
+  // SELECT cf.id, cf.fornecedor, cf.tem_diferenca, COALESCE(json_agg(...) FROM contagem_fornecedores cf
   if (norm.includes('FROM contagem_fornecedores cf LEFT JOIN contagem_itens ci')) {
     const contagemId = params[0];
     const onlyCounted = params[1] === true;
@@ -803,7 +802,6 @@ async function executeMockQuery(sql, params = []) {
         id: f.id,
         fornecedor: f.fornecedor,
         tem_diferenca: f.tem_diferenca,
-        contado_em: f.contado_em,
         produtos: itens.map((i) => ({
           id: i.id,
           produto_id: i.produto_id,

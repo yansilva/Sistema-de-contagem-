@@ -6,13 +6,13 @@ const { salvarProgressoContagemSchema } = require('../src/validators/schemas');
 describe('produtos vencidos em contagem geral', () => {
   const item = { id: 'i', produto_id: 'p', codigo: 'SKU', nome: 'Produto', quantidade_contada: 10, quantidade_vencida: 4, estoque_referencia: 10, diferenca: 0, estoque_antes_baixa_vencidos: 1, quantidade_vencida_baixada: 1 };
   it('mostra vencidos durante contagem sem divulgar baixa ou estoque', () => {
-    const result = serializeItem(item, { papel: 'funcionario' }, false);
+    const result = serializeItem(item, false);
     expect(result.quantidade_vencida).toBe(4);
     expect(result).not.toHaveProperty('estoque_antes_baixa_vencidos');
     expect(result).not.toHaveProperty('quantidade_vencida_baixada');
   });
   it('mostra baixa limitada no resultado final', () => {
-    expect(serializeItem(item, { papel: 'funcionario' }, true)).toMatchObject({ quantidade_vencida: 4, quantidade_vencida_baixada: 1, quantidade_vencida_nao_descontada: 3, estoque_apos_baixa_vencidos: 0 });
+    expect(serializeItem(item, true)).toMatchObject({ quantidade_vencida: 4, quantidade_vencida_baixada: 1, quantidade_vencida_nao_descontada: 3, estoque_apos_baixa_vencidos: 0 });
   });
   it('inclui vencidos e observação no arquivo Excel', async () => {
     const buffer = await gerarExcelContagem([{ fornecedor: 'Produtor', ...item }], new Date());

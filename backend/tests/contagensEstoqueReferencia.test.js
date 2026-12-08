@@ -35,7 +35,7 @@ function semear({ iniciadaHa = 0, tipo = 'geral', itens = {} } = {}) {
   state.usuarios.push({ id: FUNCIONARIO, empresa_id: EMPRESA, nome: 'Funcionário', email: 'func@teste.com', senha_hash: 'x', papel: 'funcionario', ativo: true, versao_sessao: 1, must_change_password: false, criado_em: ha(0).toISOString(), atualizado_em: ha(0).toISOString() });
   state.produtos.push(produto(P1, 'P1', 'Queijo Tulha', 10), produto(P2, 'P2', 'Queijo Regente', 10));
   state.contagens.push({ id: CONTAGEM, empresa_id: EMPRESA, iniciado_por: FUNCIONARIO, status: 'em_andamento', tipo, tem_diferenca: false, iniciado_em: ha(iniciadaHa), finalizado_em: null });
-  state.contagemFornecedores.push({ id: FORNECEDOR, contagem_id: CONTAGEM, fornecedor: 'Produtor', tem_diferenca: false, contado_em: ha(0).toISOString() });
+  state.contagemFornecedores.push({ id: FORNECEDOR, contagem_id: CONTAGEM, fornecedor: 'Produtor', tem_diferenca: false });
   for (const p of [P1, P2]) {
     state.contagemItens.push({
       id: `item-${p}`, contagem_fornecedor_id: FORNECEDOR, produto_id: p,

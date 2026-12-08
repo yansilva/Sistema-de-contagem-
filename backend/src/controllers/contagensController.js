@@ -646,7 +646,7 @@ async function finalizar(req, res, next) {
       success: true,
       message: tipo === 'pecas_queijo' ? 'Contagem de peças finalizada com sucesso.' : 'Contagem finalizada com sucesso. Diferenças apuradas.',
       data: {
-        contagem: serializeContagemDetalhe({ ...contagem, tipo, total_vencidos: totalVencidos }, [], req.usuario)
+        contagem: serializeContagemDetalhe({ ...contagem, tipo, total_vencidos: totalVencidos }, [])
       }
     });
   } catch (err) {
@@ -690,8 +690,7 @@ async function listar(req, res, next) {
                  json_build_object(
                    'id', cf.id,
                    'fornecedor', cf.fornecedor,
-                   'tem_diferenca', cf.tem_diferenca,
-                   'contado_em', cf.contado_em
+                   'tem_diferenca', cf.tem_diferenca
                  ) ORDER BY cf.fornecedor ASC
                ) FILTER (WHERE cf.id IS NOT NULL),
                '[]'
@@ -712,7 +711,7 @@ async function listar(req, res, next) {
     res.json({
       success: true,
       data: {
-        contagens: result.rows.map(contagem => serializeContagemDetalhe(contagem, contagem.fornecedores || [], req.usuario)),
+        contagens: result.rows.map(contagem => serializeContagemDetalhe(contagem, contagem.fornecedores || [])),
         total: result.rows.length ? Number(result.rows[0].total_geral ?? result.rows.length) : 0
       }
     });
@@ -755,7 +754,7 @@ async function detalhe(req, res, next) {
 
     // Buscar fornecedores com seus respectivos itens
     const sql = `
-      SELECT cf.id, cf.fornecedor, cf.tem_diferenca, cf.contado_em,
+      SELECT cf.id, cf.fornecedor, cf.tem_diferenca,
              COALESCE(
                json_agg(
                  json_build_object(
@@ -786,11 +785,7 @@ async function detalhe(req, res, next) {
 
     const fornecedoresRes = await query(sql, [id, isFinalizada]);
 
-    const contagemSerializada = serializeContagemDetalhe(
-      contagem,
-      fornecedoresRes.rows,
-      req.usuario
-    );
+    const contagemSerializada = serializeContagemDetalhe(contagem, fornecedoresRes.rows);
 
     // Aviso antes de a pessoa voltar a contar: só faz sentido com a contagem aberta.
     // Não expõe saldo de referência; é só o estado da pausa.

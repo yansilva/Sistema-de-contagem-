@@ -58,7 +58,7 @@ function ler(recurso){return async(req,res,next)=>{
     const client={query:db.query};
     let data;
     if(recurso==='resumo') data={empresa:await consulta.resumo(client,sessao.empresa_id),sessao};
-    else if(recurso==='contagem') data={contagem:await consulta.contagem(client,sessao.empresa_id,req.params.id,req.usuario)};
+    else if(recurso==='contagem') data={contagem:await consulta.contagem(client,sessao.empresa_id,req.params.id)};
     else data=await consulta.listar(client,sessao.empresa_id,recurso,req.query);
     res.set('Cache-Control','no-store').json({success:true,data});
   }catch(error){next(error);}

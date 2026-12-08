@@ -10,7 +10,7 @@
 /**
  * Serializa um item individual de contagem
  */
-function serializeItem(item, usuario, isFinalizada, tipo = 'geral') {
+function serializeItem(item, isFinalizada, tipo = 'geral') {
 
   const base = {
     id: item.id,
@@ -45,21 +45,20 @@ function serializeItem(item, usuario, isFinalizada, tipo = 'geral') {
 /**
  * Serializa fornecedores e seus itens de uma contagem
  */
-function serializeFornecedor(fornecedor, usuario, isFinalizada, tipo = 'geral') {
+function serializeFornecedor(fornecedor, isFinalizada, tipo = 'geral') {
   const itens = Array.isArray(fornecedor.produtos) ? fornecedor.produtos : [];
   return {
     id: fornecedor.id,
     fornecedor: fornecedor.fornecedor,
     ...(tipo === 'pecas_queijo' || !isFinalizada ? {} : { tem_diferenca: fornecedor.tem_diferenca }),
-    contado_em: fornecedor.contado_em,
-    produtos: itens.map(p => serializeItem(p, usuario, isFinalizada, tipo))
+    produtos: itens.map(p => serializeItem(p, isFinalizada, tipo))
   };
 }
 
 /**
  * Serializa a contagem completa com fornecedores e itens
  */
-function serializeContagemDetalhe(contagem, fornecedores = [], usuario) {
+function serializeContagemDetalhe(contagem, fornecedores = []) {
   const tipo = contagem.tipo || 'geral';
   const isFinalizada = contagem.status === 'finalizada';
 
@@ -72,7 +71,7 @@ function serializeContagemDetalhe(contagem, fornecedores = [], usuario) {
     ...(tipo === 'pecas_queijo' || !isFinalizada ? {} : { tem_diferenca: contagem.tem_diferenca }),
     iniciado_por_nome: contagem.iniciado_por_nome,
     ...(tipo === 'pecas_queijo' || !isFinalizada ? {} : { total_vencidos: Number(contagem.total_vencidos ?? fornecedores.reduce((sum, f) => sum + (f.produtos || []).reduce((n, item) => n + Number(item.quantidade_vencida || 0), 0), 0)) }),
-    fornecedores: fornecedores.map(f => serializeFornecedor(f, usuario, isFinalizada, tipo))
+    fornecedores: fornecedores.map(f => serializeFornecedor(f, isFinalizada, tipo))
   };
 }
 

@@ -125,7 +125,6 @@ CREATE TABLE IF NOT EXISTS contagem_fornecedores (
   contagem_id UUID NOT NULL REFERENCES contagens(id) ON DELETE CASCADE,
   fornecedor VARCHAR(255) NOT NULL,
   tem_diferenca BOOLEAN DEFAULT FALSE NOT NULL,
-  contado_em TIMESTAMPTZ DEFAULT NOW(),
   -- Previne duplicidade do mesmo fornecedor na mesma sessão de contagem
   CONSTRAINT uq_contagem_fornecedor UNIQUE (contagem_id, fornecedor)
 );

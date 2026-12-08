@@ -9,12 +9,12 @@ const contagemId='33333333-3333-4333-8333-333333333333';
 let token;
 beforeAll(()=>{token=gerarAccessToken({id:usuarioId,empresa_id:empresaId});});
 beforeEach(()=>{jest.resetAllMocks();db.getClient.mockResolvedValue({query:jest.fn().mockResolvedValue({rows:[]}),release:jest.fn()});db.query.mockResolvedValueOnce({rows:[{id:usuarioId,empresa_id:empresaId,papel:'funcionario',ativo:true,plano:'ativo'}]});});
-test.each(['administrador','funcionario'])('peças omitem comparação com kg para %s',papel=>{
+test('peças omitem comparação com kg (o serializador não depende do papel)',()=>{
   for(const finalizada of [false,true]) {
-    const item=serializeItem({quantidade_contada:0,estoque_referencia:17,diferenca:-17,situacao:'falta'},{papel},finalizada,'pecas_queijo');
+    const item=serializeItem({quantidade_contada:0,estoque_referencia:17,diferenca:-17,situacao:'falta'},finalizada,'pecas_queijo');
     expect(item.quantidade_contada).toBe(0);
     for(const key of ['estoque_referencia','diferenca','situacao','sem_diferenca','tem_diferenca']) expect(item).not.toHaveProperty(key);
-    const c=serializeContagemDetalhe({tipo:'pecas_queijo',status:finalizada?'finalizada':'em_andamento',tem_diferenca:true},[{tem_diferenca:true,produtos:[{quantidade_contada:null}]}],{papel});
+    const c=serializeContagemDetalhe({tipo:'pecas_queijo',status:finalizada?'finalizada':'em_andamento',tem_diferenca:true},[{tem_diferenca:true,produtos:[{quantidade_contada:null}]}]);
     expect(c.tipo).toBe('pecas_queijo');expect(c).not.toHaveProperty('tem_diferenca');expect(c.fornecedores[0]).not.toHaveProperty('tem_diferenca');
     expect(c.fornecedores[0].produtos[0].quantidade_contada).toBeNull();
   }
