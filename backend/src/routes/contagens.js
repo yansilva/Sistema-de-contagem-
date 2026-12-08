@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middlewares/auth');
-const tenant = require('../middlewares/tenant');
 const validate = require('../middlewares/validate');
 const {
   iniciar,
@@ -23,8 +22,8 @@ const {
   salvarProgressoContagemSchema
 } = require('../validators/schemas');
 
-// Todas as rotas de contagem exigem autenticação e isolamento multi-tenant
-router.use(auth, tenant);
+// Todas as rotas de contagem exigem autenticação; o auth fixa req.empresaId pela empresa do usuário
+router.use(auth);
 
 // POST /api/contagens — Iniciar nova sessão de contagem cega com snapshot de estoque
 router.post('/', validate(iniciarContagemSchema), iniciar);

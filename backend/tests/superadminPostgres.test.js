@@ -59,6 +59,25 @@ integration('Super Admin — PostgreSQL isolado', () => {
     expect((await mockPool.query('SELECT revogado FROM refresh_tokens WHERE token_hash=$1',[refreshHash])).rows[0].revogado).toBe(false);
   });
 
+  it('migração 013 tira os índices redundantes de um banco antigo e o schema não os recria', async () => {
+    const redundantes = ['idx_usuarios_email', 'idx_produtos_codigo', 'idx_empresas_email_contato', 'idx_refresh_tokens_hash',
+      'idx_usuarios_empresa', 'idx_contagens_empresa', 'idx_contagem_fornecedores_contagem', 'idx_contagem_itens_fornecedor'];
+    const cobrem = ['usuarios_email_key', 'produtos_empresa_id_codigo_key', 'empresas_email_contato_key', 'refresh_tokens_token_hash_key',
+      'idx_usuarios_empresa_ativo', 'idx_contagens_empresa_status', 'uq_contagem_fornecedor', 'idx_contagem_itens_fornecedor_produto'];
+    const existentes = async (nomes) => (await mockPool.query(
+      "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ANY($1::text[]) ORDER BY indexname", [nomes]
+    )).rows.map((r) => r.indexname);
+
+    // A reversão deixa o banco como a produção antes da 013: índices redundantes presentes e 013 não aplicada.
+    await mockPool.query(fs.readFileSync(path.join(__dirname, '../sql/rollbacks/013_remove_indices_redundantes.sql'), 'utf8'));
+    expect(await existentes(redundantes)).toHaveLength(8);
+
+    await require('../src/scripts/migrate').runMigrations();
+    expect(await existentes(redundantes)).toEqual([]);
+    expect(await existentes(cobrem)).toHaveLength(8);
+    expect((await mockPool.query("SELECT 1 FROM schema_migrations WHERE nome = '013_remove_indices_redundantes.sql'")).rowCount).toBe(1);
+  });
+
   it('calcula métricas e pagina empresas no PostgreSQL sem contar a plataforma', async () => {
     const metricas = await request(app).get('/api/empresas/metricas/saas').set('Authorization',`Bearer ${token}`);
     expect(metricas.status).toBe(200);

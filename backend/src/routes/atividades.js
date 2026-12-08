@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middlewares/auth');
-const tenant = require('../middlewares/tenant');
 const { requireRole, PAPEIS_ADMIN_EMPRESA } = require('../middlewares/authorize');
 const validate = require('../middlewares/validate');
 const {
@@ -18,7 +17,7 @@ const {
 // Trilha de auditoria: administradores leem os logs da própria empresa. O super_admin lê SOMENTE os
 // logs de escopo plataforma/segurança (a "Auditoria global"); logs de tenant só via
 // /api/auditoria/sessoes/:id/logs, com motivo registrado.
-router.use(auth, tenant, requireRole(...PAPEIS_ADMIN_EMPRESA, 'super_admin'));
+router.use(auth, requireRole(...PAPEIS_ADMIN_EMPRESA, 'super_admin'));
 
 // GET /api/atividades — Listagem paginada e filtrada de logs de auditoria
 router.get('/', validate(listarAtividadesQuerySchema), listar);

@@ -26,7 +26,6 @@ CREATE TABLE IF NOT EXISTS empresas (
 );
 
 CREATE INDEX IF NOT EXISTS idx_empresas_plano ON empresas(plano);
-CREATE INDEX IF NOT EXISTS idx_empresas_email_contato ON empresas(email_contato);
 CREATE INDEX IF NOT EXISTS idx_empresas_status_criado
   ON empresas(status, criado_em DESC, id) WHERE excluida_em IS NULL;
 
@@ -50,8 +49,6 @@ CREATE TABLE IF NOT EXISTS usuarios (
   CONSTRAINT chk_usuarios_papel CHECK (papel IN ('super_admin', 'administrador', 'funcionario', 'gestor', 'admin'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_usuarios_empresa ON usuarios(empresa_id);
-CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios(email);
 CREATE INDEX IF NOT EXISTS idx_usuarios_empresa_ativo ON usuarios(empresa_id, ativo);
 
 ALTER TABLE empresas
@@ -78,7 +75,6 @@ CREATE TABLE IF NOT EXISTS produtos (
 
 CREATE INDEX IF NOT EXISTS idx_produtos_empresa_ativo ON produtos(empresa_id, ativo);
 CREATE INDEX IF NOT EXISTS idx_produtos_empresa_fornecedor ON produtos(empresa_id, fornecedor) WHERE ativo = TRUE;
-CREATE INDEX IF NOT EXISTS idx_produtos_codigo ON produtos(empresa_id, codigo);
 
 -- =============================================
 -- Tabela: historico_importacao_estoque
@@ -117,7 +113,6 @@ CREATE TABLE IF NOT EXISTS contagens (
   CONSTRAINT chk_contagens_status CHECK (status IN ('nao_iniciada', 'em_andamento', 'finalizada', 'cancelada'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_contagens_empresa ON contagens(empresa_id);
 CREATE INDEX IF NOT EXISTS idx_contagens_empresa_status ON contagens(empresa_id, status);
 CREATE INDEX IF NOT EXISTS idx_contagens_empresa_iniciado_em ON contagens(empresa_id, iniciado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_contagens_finalizado_em ON contagens(empresa_id, finalizado_em DESC) WHERE status = 'finalizada';
@@ -134,8 +129,6 @@ CREATE TABLE IF NOT EXISTS contagem_fornecedores (
   -- Previne duplicidade do mesmo fornecedor na mesma sessão de contagem
   CONSTRAINT uq_contagem_fornecedor UNIQUE (contagem_id, fornecedor)
 );
-
-CREATE INDEX IF NOT EXISTS idx_contagem_fornecedores_contagem ON contagem_fornecedores(contagem_id);
 
 -- =============================================
 -- Tabela: contagem_itens
@@ -158,7 +151,6 @@ CREATE TABLE IF NOT EXISTS contagem_itens (
   contado_em TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_contagem_itens_fornecedor ON contagem_itens(contagem_fornecedor_id);
 CREATE INDEX IF NOT EXISTS idx_contagem_itens_situacao ON contagem_itens(contagem_fornecedor_id, situacao);
 CREATE INDEX IF NOT EXISTS idx_contagem_itens_fornecedor_produto ON contagem_itens(contagem_fornecedor_id, produto_id);
 
@@ -177,7 +169,6 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
   criado_em TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_hash ON refresh_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_usuario ON refresh_tokens(usuario_id);
 
 -- =============================================

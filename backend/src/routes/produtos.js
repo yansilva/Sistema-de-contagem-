@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middlewares/auth');
 const { requireAdmin: gestor } = require('../middlewares/authorize');
-const tenant = require('../middlewares/tenant');
 const validate = require('../middlewares/validate');
 const {
   listar,
@@ -21,8 +20,8 @@ const {
   importarProdutosSchema
 } = require('../validators/schemas');
 
-// Todas as rotas de produtos exigem autenticação e isolamento multi-tenant
-router.use(auth, tenant);
+// Todas as rotas de produtos exigem autenticação; o auth fixa req.empresaId pela empresa do usuário
+router.use(auth);
 
 // GET /api/produtos — listar produtos com paginação, busca e filtros
 router.get('/', validate(listarProdutosQuerySchema), listar);
