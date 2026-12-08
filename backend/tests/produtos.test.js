@@ -50,7 +50,7 @@ describe('Importação de catálogo preserva estoque quando não informado', () 
     expect(zero.estoque_atual).toBe(0);
   });
 
-  it('POST /api/produtos/importar envia NULL sem estoque, preserva o 0 e usa CASE no DO UPDATE', async () => {
+  it('POST /api/produtos/importar grava em dois lotes: com estoque (inclusive 0) e sem estoque (preserva o saldo)', async () => {
     db.query.mockResolvedValueOnce({
       rows: [{ id: gestorId, nome: 'Gestor', email: 'g@teste.com', papel: 'gestor', ativo: true, must_change_password: false, empresa_id: empresaId, empresa_nome: 'Empresa', plano: 'ativo' }]
     });
@@ -69,11 +69,14 @@ describe('Importação de catálogo preserva estoque quando não informado', () 
       });
 
     expect(res.statusCode).toBe(200);
+    expect(res.body.data.totalProcessados).toBe(3);
     const inserts = mockClientQuery.mock.calls.filter(([sql]) => typeof sql === 'string' && sql.includes('INSERT INTO produtos'));
-    expect(inserts).toHaveLength(3);
-    expect(inserts.map(([, params]) => params[4])).toEqual([null, 5, 0]);
-    expect(inserts[0][0]).toMatch(/COALESCE\(\$5::int, 0\)/);
-    expect(inserts[0][0]).toMatch(/CASE WHEN \$5::int IS NULL THEN produtos\.estoque_atual ELSE EXCLUDED\.estoque_atual END/);
+    expect(inserts).toHaveLength(2);
+    const [comEstoque, semEstoque] = inserts;
+    expect(comEstoque[1].slice(1)).toEqual([['COM', 'ZERO'], ['Com estoque', 'Zerado'], ['F', 'F'], [5, 0]]);
+    expect(comEstoque[0]).toMatch(/estoque_atual = EXCLUDED\.estoque_atual/);
+    expect(semEstoque[1].slice(1)).toEqual([['SEM'], ['Sem estoque'], ['F'], [null]]);
+    expect(semEstoque[0]).not.toMatch(/estoque_atual = EXCLUDED/);
   });
 });
 

@@ -127,6 +127,15 @@ const listarProdutosQuerySchema = {
   })
 };
 
+// Mesmo formato da lista de produtos; o padrão de 50 é o que a tela de usuários já usa (chama sem parâmetros).
+const listarUsuariosQuerySchema = {
+  query: z.object({
+    page: z.coerce.number().int().positive().default(1),
+    limit: z.coerce.number().int().positive().max(100).default(50),
+    search: z.string().trim().max(100).optional()
+  })
+};
+
 const importarProdutosSchema = {
   body: z.object({
     modo: z.enum(['mesclar', 'substituir']).default('mesclar'),
@@ -290,6 +299,7 @@ module.exports = {
   editarUsuarioSchema,
   statusUsuarioSchema,
   resetSenhaUsuarioSchema,
+  listarUsuariosQuerySchema,
   criarProdutoSchema,
   editarProdutoSchema,
   idParamSchema,

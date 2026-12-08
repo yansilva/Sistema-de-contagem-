@@ -14,7 +14,8 @@ const {
   criarUsuarioSchema,
   editarUsuarioSchema,
   statusUsuarioSchema,
-  resetSenhaUsuarioSchema
+  resetSenhaUsuarioSchema,
+  listarUsuariosQuerySchema
 } = require('../validators/schemas');
 
 // Todas as rotas de gestão de usuários exigem autenticação e perfil de administrador
@@ -22,7 +23,7 @@ router.use(auth);
 router.use(gestor);
 
 // GET /api/usuarios — Listar usuários da empresa
-router.get('/', listar);
+router.get('/', validate(listarUsuariosQuerySchema), listar);
 
 // POST /api/usuarios — Criar usuário com senha temporária
 router.post('/', validate(criarUsuarioSchema), criar);

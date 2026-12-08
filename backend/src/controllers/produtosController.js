@@ -399,6 +399,43 @@ async function desativar(req, res, next) {
   }
 }
 
+// Junta linhas repetidas do mesmo código com o mesmo resultado de aplicá-las uma a uma: nome e produtor da
+// última linha; estoque da última linha que o informa (sem estoque = preserva o saldo atual).
+// Sem isso, um único INSERT ... ON CONFLICT falharia ao tocar a mesma linha duas vezes.
+function consolidarCatalogo(produtos) {
+  const porCodigo = new Map();
+  for (const p of produtos) {
+    const codigo = p.codigo.trim();
+    const estoque = p.estoque_atual ?? porCodigo.get(codigo)?.estoque ?? null;
+    porCodigo.set(codigo, { codigo, nome: p.nome.trim(), fornecedor: p.fornecedor.trim(), estoque });
+  }
+  return [...porCodigo.values()];
+}
+
+// Um INSERT em lote por grupo, em vez de um por produto. Sem estoque informado, o DO UPDATE não toca o
+// saldo (produto novo nasce com 0).
+async function gravarCatalogo(client, empresaId, itens, comEstoque) {
+  if (itens.length === 0) return;
+  await client.query(
+    `INSERT INTO produtos (empresa_id, codigo, nome, fornecedor, estoque_atual, ativo, atualizado_em)
+     SELECT $1, v.codigo, v.nome, v.fornecedor, COALESCE(v.estoque, 0), TRUE, NOW()
+     FROM unnest($2::text[], $3::text[], $4::text[], $5::int[]) AS v(codigo, nome, fornecedor, estoque)
+     ON CONFLICT (empresa_id, codigo) DO UPDATE SET
+       nome = EXCLUDED.nome,
+       fornecedor = EXCLUDED.fornecedor,
+       ${comEstoque ? 'estoque_atual = EXCLUDED.estoque_atual,' : ''}
+       ativo = TRUE,
+       atualizado_em = NOW()`,
+    [
+      empresaId,
+      itens.map((p) => p.codigo),
+      itens.map((p) => p.nome),
+      itens.map((p) => p.fornecedor),
+      itens.map((p) => p.estoque)
+    ]
+  );
+}
+
 /**
  * POST /api/produtos/importar
  * Importa catálogo de produtos com transação segura
@@ -415,23 +452,11 @@ async function importar(req, res, next) {
         );
       }
 
-      let total = 0;
-      for (const p of produtos) {
-        await client.query(
-          `INSERT INTO produtos (empresa_id, codigo, nome, fornecedor, estoque_atual, ativo, atualizado_em)
-           VALUES ($1, $2, $3, $4, COALESCE($5::int, 0), TRUE, NOW())
-           ON CONFLICT (empresa_id, codigo) DO UPDATE SET
-             nome = EXCLUDED.nome,
-             fornecedor = EXCLUDED.fornecedor,
-             estoque_atual = CASE WHEN $5::int IS NULL THEN produtos.estoque_atual ELSE EXCLUDED.estoque_atual END,
-             ativo = TRUE,
-             atualizado_em = NOW()`,
-          // estoque_atual ausente = não informado: preserva o saldo de produto existente (novo fica com 0)
-          [req.empresaId, p.codigo.trim(), p.nome.trim(), p.fornecedor.trim(), p.estoque_atual ?? null]
-        );
-        total++;
-      }
-      return total;
+      const itens = consolidarCatalogo(produtos);
+      await gravarCatalogo(client, req.empresaId, itens.filter((p) => p.estoque !== null), true);
+      await gravarCatalogo(client, req.empresaId, itens.filter((p) => p.estoque === null), false);
+      // Mesmo número de antes: linhas recebidas, inclusive repetidas.
+      return produtos.length;
     });
 
     // Auditoria: importação de catálogo finalizada

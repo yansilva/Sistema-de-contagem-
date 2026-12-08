@@ -257,4 +257,42 @@ describe('Gestão de Usuários e Troca Obrigatória de Senha', () => {
     expect(db.query.mock.calls.some(([sql]) => String(sql).includes('versao_sessao = versao_sessao + 1'))).toBe(true);
     expect(db.query.mock.calls.some(([sql]) => String(sql).includes('UPDATE refresh_tokens SET revogado = TRUE'))).toBe(true);
   });
+
+  describe('GET /api/usuarios — parâmetros da lista', () => {
+    const adminLogado = {
+      rows: [{ id: adminId, nome: 'Admin', papel: 'administrador', ativo: true, must_change_password: false, empresa_id: empresaA, plano: 'ativo' }]
+    };
+    const listar = (qs) => request(app).get(`/api/usuarios${qs}`).set('Authorization', `Bearer ${adminToken}`);
+
+    it.each([
+      ['página que não é número', '?page=abc'],
+      ['limite acima de 100', '?limit=500'],
+      ['busca repetida (vira lista)', '?search=a&search=b']
+    ])('%s dá 400 de validação, não 500, e não consulta a lista', async (_nome, qs) => {
+      db.query.mockResolvedValueOnce(adminLogado);
+
+      const res = await listar(qs);
+
+      expect(res.statusCode).toBe(400);
+      expect(db.query.mock.calls.some(([sql]) => String(sql).includes('ORDER BY criado_em DESC'))).toBe(false);
+    });
+
+    it('sem parâmetros usa página 1 e 50 por página; a busca vai sem espaços e em minúsculas', async () => {
+      db.query
+        .mockResolvedValueOnce(adminLogado)
+        .mockResolvedValueOnce({ rows: [{ total: 0 }] })
+        .mockResolvedValueOnce({ rows: [] });
+      const semParametros = await listar('');
+      expect(semParametros.statusCode).toBe(200);
+      expect(semParametros.body.data.paginacao).toMatchObject({ pagina: 1, limite: 50 });
+
+      db.query
+        .mockResolvedValueOnce(adminLogado)
+        .mockResolvedValueOnce({ rows: [{ total: 0 }] })
+        .mockResolvedValueOnce({ rows: [] });
+      expect((await listar('?search=%20Maria%20&page=2&limit=10')).statusCode).toBe(200);
+      const [, params] = db.query.mock.calls.at(-1);
+      expect(params).toEqual([empresaA, '%maria%', 10, 10]);
+    });
+  });
 });

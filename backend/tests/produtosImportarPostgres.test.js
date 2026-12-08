@@ -90,6 +90,39 @@ integration('Importar catálogo preserva estoque (Postgres real)', () => {
     expect(await estoque(codigo)).toBe(0);
   });
 
+  it('código repetido no mesmo arquivo: vale o nome da última linha e o último estoque informado', async () => {
+    const codigo = `IMP-DUP-${Date.now()}`;
+    await criar(codigo, 12);
+    const r = await importar({
+      modo: 'mesclar',
+      produtos: [
+        { codigo, nome: 'Primeiro', fornecedor: 'Queijaria', estoque_atual: 7 },
+        { codigo: ` ${codigo} `, nome: 'Último', fornecedor: 'Laticínio' }
+      ]
+    });
+    expect(r.erro).toBeUndefined();
+    const linha = (await mockPool.query(
+      'SELECT nome, fornecedor, estoque_atual FROM produtos WHERE empresa_id = $1 AND codigo = $2', [empresaId, codigo]
+    )).rows;
+    expect(linha).toEqual([{ nome: 'Último', fornecedor: 'Laticínio', estoque_atual: 7 }]);
+  });
+
+  it('catálogo grande (700 produtos, metade sem estoque) entra inteiro em lote', async () => {
+    const prefixo = `IMP-BIG-${Date.now()}`;
+    const produtos = Array.from({ length: 700 }, (_, i) => ({
+      codigo: `${prefixo}-${i}`, nome: `P ${i}`, fornecedor: 'Queijaria', ...(i % 2 ? { estoque_atual: i } : {})
+    }));
+    const r = await importar({ modo: 'mesclar', produtos });
+    expect(r.erro).toBeUndefined();
+    expect(r.body.data.totalProcessados).toBe(700);
+    const { n, soma } = (await mockPool.query(
+      'SELECT count(*)::int AS n, sum(estoque_atual)::int AS soma FROM produtos WHERE empresa_id = $1 AND codigo LIKE $2',
+      [empresaId, `${prefixo}-%`]
+    )).rows[0];
+    expect(n).toBe(700);
+    expect(soma).toBe(Array.from({ length: 700 }, (_, i) => (i % 2 ? i : 0)).reduce((a, b) => a + b, 0));
+  });
+
   it('produto novo sem estoque_atual nasce com 0', async () => {
     const codigo = `IMP-NEW-${Date.now()}`;
     const r = await importar({ modo: 'mesclar', produtos: [{ codigo, nome: 'Novo', fornecedor: 'Queijaria' }] });

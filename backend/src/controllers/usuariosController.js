@@ -27,9 +27,8 @@ async function exigirOutroAdminAtivo(client, empresaId, mensagem) {
  */
 async function listar(req, res, next) {
   try {
-    const { page = 1, limit = 50, search = '' } = req.query;
-    const pageNum = Math.max(1, parseInt(page, 10));
-    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10)));
+    // Já validados por listarUsuariosQuerySchema: inteiros positivos (limit até 100) e search texto.
+    const { page: pageNum, limit: limitNum, search } = req.query;
     const offset = (pageNum - 1) * limitNum;
 
     let sql = `
@@ -39,8 +38,8 @@ async function listar(req, res, next) {
     `;
     const params = [req.empresaId];
 
-    if (search && search.trim()) {
-      params.push(`%${search.trim().toLowerCase()}%`);
+    if (search) {
+      params.push(`%${search.toLowerCase()}%`);
       sql += ` AND (LOWER(nome) LIKE $${params.length} OR LOWER(email) LIKE $${params.length})`;
     }
 
