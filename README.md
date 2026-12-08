@@ -15,7 +15,6 @@ Plataforma multi-tenant para contagem física de estoque, conciliação com o sa
 - **Multi-tenant:** as consultas são filtradas por `empresa_id` extraído do token.
 - **Autenticação:** access token curto (15 min) e refresh token opaco com rotação e detecção de reúso; hash SHA-256 no banco.
 - **Importação:** catálogo por Excel e saldo de referência por PDF.
-- **API documentada** em OpenAPI/Swagger (`/api/docs`).
 
 ## Estrutura do repositório
 
@@ -51,7 +50,7 @@ npm install                      # na raiz (workspace backend)
 cp backend/.env.example backend/.env   # ajuste DATABASE_URL e JWT_SECRET
 npm run migrate                  # schema + migrações
 npm run seed:superadmin          # lê SUPER_ADMIN_EMAIL/SENHA/NOME do .env
-npm run dev                      # http://localhost:3002 (Swagger em /api/docs, health em /health)
+npm run dev                      # http://localhost:3002 (health em /health)
 ```
 
 O backend serve o `frontend/` diretamente. Não há cadastro público de empresas: entre como super admin e use **Nova empresa**.
@@ -119,7 +118,7 @@ Nunca versione valores reais. Em produção, configure-os no painel do provedor.
 | GET | `/api/relatorios/excel` | Autenticado |
 | GET | `/health` | Público |
 
-A lista completa e os esquemas estão no Swagger (`/api/docs`).
+A lista completa está nos arquivos de `backend/src/routes/`, e os formatos aceitos em `backend/src/validators/schemas.js`.
 
 ## Autor
 

@@ -273,7 +273,7 @@ describe('Hardening de segurança do backend', () => {
     });
   });
 
-  describe('6. CORS e Swagger', () => {
+  describe('6. CORS', () => {
     const originalEnv = { ...process.env };
     afterEach(() => {
       process.env.NODE_ENV = originalEnv.NODE_ENV;
@@ -305,13 +305,6 @@ describe('Hardening de segurança do backend', () => {
       expect(prod.headers['access-control-allow-origin']).toBeUndefined();
     });
 
-    it('Swagger responde fora de produção e 404 em produção', async () => {
-      const dev = await request(app).get('/api/docs/');
-      expect(dev.statusCode).toBe(200);
-      process.env.NODE_ENV = 'production';
-      const prod = await request(app).get('/api/docs/');
-      expect(prod.statusCode).toBe(404);
-    });
   });
 
   describe('7. Contexto de auditoria', () => {

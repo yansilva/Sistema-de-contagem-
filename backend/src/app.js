@@ -2,8 +2,6 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const path = require('path');
-const swaggerUi = require('swagger-ui-express');
-const swaggerDocument = require('./docs/swagger.json');
 const { apiLimiter } = require('./middlewares/rateLimiter');
 const auditContext = require('./middlewares/auditContext');
 const errorHandler = require('./middlewares/errorHandler');
@@ -83,22 +81,6 @@ app.use(auditContext);
 
 // Rate limiting geral nas rotas da API
 app.use('/api', apiLimiter);
-
-// ===== DOCUMENTAÇÃO SWAGGER / OPENAPI =====
-// Exposta só fora de produção (avaliado por requisição); em produção responde 404.
-app.use(
-  '/api/docs',
-  (req, res, next) => {
-    if (process.env.NODE_ENV === 'production') {
-      return res.status(404).json({ success: false, message: 'Endpoint não encontrado.', code: 'ROTA_NAO_ENCONTRADA' });
-    }
-    next();
-  },
-  swaggerUi.serve,
-  swaggerUi.setup(swaggerDocument, {
-    customSiteTitle: 'Inventory Management System — API Docs'
-  })
-);
 
 // ===== SERVIR FRONTEND ESTÁTICO =====
 app.use(

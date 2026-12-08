@@ -3,6 +3,11 @@ const { AppError } = require('../errors/AppError');
 
 // Dados em memória são exclusivos dos testes. Nunca substituem o banco operacional.
 const isTest = process.env.NODE_ENV === 'test';
+// NODE_ENV=test na Vercel trocaria o Postgres por memória e desligaria os limites: toda gravação sumiria
+// sem erro. Melhor a função cair de vez (500 e /health fora) do que "funcionar" perdendo dados.
+if (isTest && process.env.VERCEL) {
+  throw new Error('NODE_ENV=test não é permitido na Vercel: o banco viraria dados em memória.');
+}
 const mockDb = isTest ? require('./mockDb') : null;
 // Detectar necessidade de SSL para bancos gerenciados na nuvem (Neon, Supabase, Vercel Postgres, AWS RDS)
 const isRemoteUrl =
