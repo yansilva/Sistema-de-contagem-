@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { ehAdminEmpresa } = require('../middlewares/authorize');
 
 /**
  * In-Memory Mock Database Engine para Testes e Desenvolvimento
@@ -66,7 +67,7 @@ async function executeMockQuery(sql, params = []) {
       inativas: clientes.filter((e) => e.status === 'inativa').length,
       total_usuarios: usuarios.length,
       usuarios_ativos: usuarios.filter((u) => u.ativo !== false).length,
-      total_admins: usuarios.filter((u) => ['administrador', 'gestor', 'admin'].includes(u.papel)).length,
+      total_admins: usuarios.filter((u) => ehAdminEmpresa(u.papel)).length,
       total_produtos: state.produtos.filter((p) => ids.has(p.empresa_id) && p.ativo !== false).length,
       total_contagens: contagens.length,
       contagens_finalizadas: contagens.filter((c) => c.status === 'finalizada').length,
@@ -165,7 +166,7 @@ async function executeMockQuery(sql, params = []) {
       const rows = empresas.map((e) => {
         const totalUsuarios = state.usuarios.filter((u) => u.empresa_id === e.id && u.ativo !== false).length;
         const totalProdutos = state.produtos.filter((p) => p.empresa_id === e.id && p.ativo !== false).length;
-        const admins = state.usuarios.filter((u) => u.empresa_id === e.id && ['administrador','gestor','admin'].includes(u.papel));
+        const admins = state.usuarios.filter((u) => u.empresa_id === e.id && ehAdminEmpresa(u.papel));
         return {
           id: e.id,
           nome: e.nome,
@@ -385,17 +386,13 @@ async function executeMockQuery(sql, params = []) {
     return { rows: user ? [user] : [] };
   }
 
-  // SELECT COUNT(*)::int AS total FROM usuarios WHERE empresa_id = $1 AND ativo = TRUE AND papel IN ...
-  if (norm.includes('FROM usuarios WHERE empresa_id = $1 AND ativo = TRUE') && norm.includes('papel IN')) {
-    const empresaId = params[0];
-    const adminRoles = ['administrador', 'gestor', 'admin'];
-    const count = state.usuarios.filter(
-      (u) =>
-        u.empresa_id === empresaId &&
-        u.ativo !== false &&
-        adminRoles.includes((u.papel || '').toLowerCase())
-    ).length;
-    return { rows: [{ total: count }] };
+  // SELECT id FROM usuarios WHERE empresa_id = $1 AND ativo = TRUE AND papel = ANY($2) ... FOR UPDATE (admins ativos)
+  if (norm.includes('FROM usuarios WHERE empresa_id = $1 AND ativo = TRUE AND papel = ANY($2::text[])')) {
+    const [empresaId, papeis] = params;
+    const rows = state.usuarios
+      .filter((u) => u.empresa_id === empresaId && u.ativo !== false && papeis.includes((u.papel || '').toLowerCase()))
+      .map((u) => ({ id: u.id }));
+    return { rows };
   }
 
   // SELECT usuarios da empresa (gestão de usuários)

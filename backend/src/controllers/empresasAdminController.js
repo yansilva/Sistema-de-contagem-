@@ -4,9 +4,9 @@ const { registrar } = require('../services/plataformaService');
 const { withTransaction } = require('../config/transaction');
 const auditService = require('../services/auditService');
 const { AppError, NotFoundError, ConflictError } = require('../errors/AppError');
+const { ehAdminEmpresa } = require('../middlewares/authorize');
 
 const SALT_ROUNDS = 12;
-const ADMIN_ROLES = new Set(['administrador', 'gestor', 'admin']);
 
 async function bloquear(client, id) {
   const { rows } = await client.query('SELECT * FROM empresas WHERE id = $1 FOR UPDATE', [id]);
@@ -108,7 +108,7 @@ async function definirSenhaTemporaria(req,res,next) {
       if (!alvo || alvo.empresa_id !== req.params.id) {
         throw new NotFoundError('Administrador não encontrado nesta empresa.');
       }
-      if (!alvo.ativo || !ADMIN_ROLES.has(alvo.papel) || alvo.tipo !== 'cliente' || alvo.excluida_em) {
+      if (!alvo.ativo || !ehAdminEmpresa(alvo.papel) || alvo.tipo !== 'cliente' || alvo.excluida_em) {
         throw new AppError('Administrador indisponível para redefinição.',409,'ADMINISTRADOR_INDISPONIVEL');
       }
       const atualizado = (await client.query(

@@ -13,7 +13,7 @@ const {
   apagar,
   apagarEmAberto
 } = require('../controllers/contagensController');
-const { requireRole } = require('../middlewares/authorize');
+const { requireRole, PAPEIS_ADMIN_EMPRESA } = require('../middlewares/authorize');
 const {
   idParamSchema,
   apagarContagemSchema,
@@ -46,7 +46,7 @@ router.get('/:id', validate(idParamSchema), detalhe);
 
 // Apagar contagens: somente administrador da empresa (super_admin fica de fora de propósito).
 // A rota fixa precisa vir ANTES de '/:id'.
-const somenteAdministradorEmpresa = requireRole('administrador', 'gestor', 'admin');
+const somenteAdministradorEmpresa = requireRole(...PAPEIS_ADMIN_EMPRESA);
 
 // DELETE /api/contagens/em-andamento — Apagar várias contagens em aberto de uma vez
 router.delete('/em-andamento', somenteAdministradorEmpresa, validate(apagarContagensEmAbertoSchema), apagarEmAberto);

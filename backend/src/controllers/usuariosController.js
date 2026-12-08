@@ -3,8 +3,23 @@ const { query } = require('../config/db');
 const { withTransaction } = require('../config/transaction');
 const { NotFoundError, ConflictError, ValidationError, ForbiddenError } = require('../errors/AppError');
 const auditService = require('../services/auditService');
+const { PAPEIS_ADMIN_EMPRESA, ehAdminEmpresa } = require('../middlewares/authorize');
 
 const SALT_ROUNDS = 12;
+
+// Recusa a operação se ela deixaria a empresa sem administrador ativo. Trava as linhas dos admins ativos
+// (em ordem fixa, sem deadlock) antes de contar: duas trocas simultâneas não podem ver "2" ao mesmo tempo.
+// A segunda espera a primeira terminar e, ao reler, já não conta o admin que acabou de ser rebaixado.
+async function exigirOutroAdminAtivo(client, empresaId, mensagem) {
+  const { rows } = await client.query(
+    `SELECT id FROM usuarios
+     WHERE empresa_id = $1 AND ativo = TRUE AND papel = ANY($2::text[])
+     ORDER BY id
+     FOR UPDATE`,
+    [empresaId, PAPEIS_ADMIN_EMPRESA]
+  );
+  if (rows.length <= 1) throw new ConflictError(mensagem, 'ULTIMO_ADMIN_PROIBIDO');
+}
 
 /**
  * GET /api/usuarios
@@ -157,24 +172,12 @@ async function editar(req, res, next) {
         updates.push(`nome = $${params.length}`);
       }
       if (papel) {
-        const roleAtual = (userCheck.rows[0].papel || '').toLowerCase();
-        const isCurrentAdmin = ['administrador', 'gestor', 'admin'].includes(roleAtual);
-        const isNewAdmin = ['administrador', 'gestor', 'admin'].includes(papel.toLowerCase());
-
-        if (isCurrentAdmin && !isNewAdmin) {
-          const adminsAtivos = await client.query(
-            `SELECT COUNT(*)::int AS total
-             FROM usuarios
-             WHERE empresa_id = $1 AND ativo = TRUE AND papel IN ('administrador', 'gestor', 'admin')`,
-            [req.empresaId]
+        if (ehAdminEmpresa(userCheck.rows[0].papel) && !ehAdminEmpresa(papel)) {
+          await exigirOutroAdminAtivo(
+            client,
+            req.empresaId,
+            'Operação não permitida: não é possível rebaixar o único administrador ativo da organização.'
           );
-          const totalAdmins = adminsAtivos.rows[0]?.total || 0;
-          if (totalAdmins <= 1) {
-            throw new ConflictError(
-              'Operação não permitida: não é possível rebaixar o único administrador ativo da organização.',
-              'ULTIMO_ADMIN_PROIBIDO'
-            );
-          }
         }
 
         params.push(papel);
@@ -253,24 +256,12 @@ async function alternarStatus(req, res, next) {
           throw new NotFoundError('Usuário não encontrado nesta empresa.', 'USUARIO_NAO_ENCONTRADO');
         }
 
-        const roleAtual = (userCheck.rows[0].papel || '').toLowerCase();
-        const isCurrentAdmin = ['administrador', 'gestor', 'admin'].includes(roleAtual);
-        const isUserAtivo = userCheck.rows[0].ativo !== false;
-
-        if (isCurrentAdmin && isUserAtivo) {
-          const adminsAtivos = await client.query(
-            `SELECT COUNT(*)::int AS total
-             FROM usuarios
-             WHERE empresa_id = $1 AND ativo = TRUE AND papel IN ('administrador', 'gestor', 'admin')`,
-            [req.empresaId]
+        if (ehAdminEmpresa(userCheck.rows[0].papel) && userCheck.rows[0].ativo !== false) {
+          await exigirOutroAdminAtivo(
+            client,
+            req.empresaId,
+            'Operação não permitida: não é possível desativar o único administrador ativo da organização.'
           );
-          const totalAdmins = adminsAtivos.rows[0]?.total || 0;
-          if (totalAdmins <= 1) {
-            throw new ConflictError(
-              'Operação não permitida: não é possível desativar o único administrador ativo da organização.',
-              'ULTIMO_ADMIN_PROIBIDO'
-            );
-          }
         }
       }
 

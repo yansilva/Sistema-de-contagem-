@@ -3,8 +3,8 @@ const bcrypt = require('bcryptjs');
 const { withTransaction } = require('../config/transaction');
 const audit = require('./auditService');
 const { AppError, NotFoundError, ForbiddenError } = require('../errors/AppError');
+const { ehAdminEmpresa } = require('../middlewares/authorize');
 
-const ADMIN_ROLES = new Set(['administrador', 'gestor', 'admin']);
 const EXPIRACAO_MS = 30 * 60 * 1000;
 const SALT_ROUNDS = 12;
 
@@ -65,7 +65,7 @@ async function solicitar({ empresaId, usuarioId, ator, contexto = {} }, enviarEm
     );
     const alvo = rows[0];
     if (!alvo) throw new NotFoundError('Administrador não encontrado.');
-    if (!alvo.ativo || !ADMIN_ROLES.has(alvo.papel) || alvo.excluida_em || alvo.tipo !== 'cliente') {
+    if (!alvo.ativo || !ehAdminEmpresa(alvo.papel) || alvo.excluida_em || alvo.tipo !== 'cliente') {
       throw new AppError('Administrador indisponível para recuperação.', 409, 'RECUPERACAO_INDISPONIVEL');
     }
     const limites = (await client.query(

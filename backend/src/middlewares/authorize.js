@@ -1,5 +1,13 @@
 const { UnauthorizedError, ForbiddenError } = require('../errors/AppError');
 
+// Única lista de papéis de administrador de empresa. 'gestor' e 'admin' são nomes antigos que o CHECK do banco
+// ainda aceita (nenhum usuário os tem hoje). Permissão, "último admin" e contagens leem daqui para não divergir.
+const PAPEIS_ADMIN_EMPRESA = Object.freeze(['administrador', 'gestor', 'admin']);
+
+function ehAdminEmpresa(papel) {
+  return PAPEIS_ADMIN_EMPRESA.includes(String(papel || '').toLowerCase());
+}
+
 /**
  * Middleware para exigir papéis específicos (RBAC)
  * @param  {...string} rolesPermitidas - Lista de papéis autorizados (case-insensitive)
@@ -35,11 +43,7 @@ function requireAdmin(req, res, next) {
   }
 
   const papel = (req.usuario.papel || '').toLowerCase();
-  const isAdmin =
-    papel === 'administrador' ||
-    papel === 'gestor' ||
-    papel === 'admin' ||
-    papel === 'super_admin';
+  const isAdmin = ehAdminEmpresa(papel) || papel === 'super_admin';
 
   if (!isAdmin) {
     return next(
@@ -75,6 +79,8 @@ function requireSuperAdmin(req, res, next) {
 }
 
 module.exports = {
+  PAPEIS_ADMIN_EMPRESA,
+  ehAdminEmpresa,
   requireRole,
   requireAdmin,
   requireSuperAdmin

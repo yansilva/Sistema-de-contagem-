@@ -1,5 +1,6 @@
 const { query } = require('../config/db');
 const consulta = require('../services/empresaConsultaService');
+const { PAPEIS_ADMIN_EMPRESA } = require('../middlewares/authorize');
 
 const SORTS = {
   nome: 'e.nome',
@@ -42,7 +43,9 @@ async function listar(req, res, next) {
     const total = Number((await query(`SELECT count(*)::int AS total FROM empresas e ${where}`, params)).rows[0].total);
     const sort = SORTS[filtros.sort];
     const direction = filtros.direction === 'asc' ? 'ASC' : 'DESC';
-    const listParams = [...params, filtros.limit, (filtros.page - 1) * filtros.limit];
+    // Ordem importa: filtros, papéis de admin, LIMIT e OFFSET por último.
+    const listParams = [...params, PAPEIS_ADMIN_EMPRESA, filtros.limit, (filtros.page - 1) * filtros.limit];
+    const papeisAdmin = `$${params.length + 1}::text[]`;
     const result = await query(
       `SELECT e.id,e.nome,e.email_contato,e.plano,e.status,e.tipo,e.trial_expira_em,
               e.excluida_em,e.motivo_exclusao,e.criado_em,
@@ -55,7 +58,7 @@ async function listar(req, res, next) {
        FROM empresas e
        LEFT JOIN LATERAL (
          SELECT count(*)::int AS total_usuarios,
-                count(*) FILTER (WHERE papel IN ('administrador','gestor','admin'))::int AS total_admins
+                count(*) FILTER (WHERE papel = ANY(${papeisAdmin}))::int AS total_admins
          FROM usuarios WHERE empresa_id=e.id
        ) us ON TRUE
        LEFT JOIN LATERAL (
@@ -66,7 +69,7 @@ async function listar(req, res, next) {
        ) cs ON TRUE
        LEFT JOIN LATERAL (
          SELECT jsonb_build_object('id',id,'nome',nome,'email',email,'papel',papel) AS administrador_principal
-         FROM usuarios WHERE empresa_id=e.id AND ativo=TRUE AND papel IN ('administrador','gestor','admin')
+         FROM usuarios WHERE empresa_id=e.id AND ativo=TRUE AND papel = ANY(${papeisAdmin})
          ORDER BY criado_em,id LIMIT 1
        ) adm ON TRUE
        LEFT JOIN LATERAL (
@@ -119,7 +122,7 @@ async function obterMetricasSaaS(req, res, next) {
         (SELECT count(*)::int FROM usuarios u JOIN clientes c ON c.id=u.empresa_id) AS total_usuarios,
         (SELECT count(*)::int FROM usuarios u JOIN clientes c ON c.id=u.empresa_id WHERE u.ativo=TRUE) AS usuarios_ativos,
         (SELECT count(*)::int FROM usuarios u JOIN clientes c ON c.id=u.empresa_id
-          WHERE u.papel IN ('administrador','gestor','admin')) AS total_admins,
+          WHERE u.papel = ANY($1::text[])) AS total_admins,
         (SELECT count(*)::int FROM produtos p JOIN clientes c ON c.id=p.empresa_id WHERE p.ativo=TRUE) AS total_produtos,
         (SELECT count(*)::int FROM contagens ct JOIN clientes c ON c.id=ct.empresa_id) AS total_contagens,
         (SELECT count(*)::int FROM contagens ct JOIN clientes c ON c.id=ct.empresa_id WHERE ct.status='finalizada') AS contagens_finalizadas,
@@ -128,7 +131,7 @@ async function obterMetricasSaaS(req, res, next) {
         COALESCE((SELECT jsonb_agg(to_jsonb(er) ORDER BY er.criado_em DESC,er.id DESC) FROM empresas_recentes er),'[]'::jsonb) AS empresas_recentes,
         COALESCE((SELECT jsonb_agg(to_jsonb(ar) ORDER BY ar.criado_em DESC,ar.id DESC) FROM atividades_recentes ar),'[]'::jsonb) AS atividades_recentes,
         (SELECT agora FROM referencia) AS gerado_em
-    `);
+    `, [PAPEIS_ADMIN_EMPRESA]);
     const row = rows[0];
     res.json({
       success: true,

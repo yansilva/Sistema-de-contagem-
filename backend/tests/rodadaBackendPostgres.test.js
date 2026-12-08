@@ -232,4 +232,79 @@ integration('Rodada do backend — Postgres real', () => {
       expect(abertos).toBe(0);
     });
   });
+
+  describe('último administrador sob concorrência', () => {
+    // Empresa própria com exatamente dois admins ativos, para não mexer na fixture dos outros testes.
+    const criarEmpresaComDoisAdmins = async () => {
+      const tag = `${sufixo}-${Math.random().toString(36).slice(2, 8)}`;
+      const id = (await mockPool.query(
+        "INSERT INTO empresas(nome, email_contato) VALUES('Dois admins', $1) RETURNING id",
+        [`dois-admins-${tag}@teste.invalid`]
+      )).rows[0].id;
+      empresasDaFixture.push(id);
+      const admin = async (letra) => (await mockPool.query(
+        "INSERT INTO usuarios(empresa_id, nome, email, senha_hash, papel) VALUES($1, $2, $3, 'hash', 'administrador') RETURNING id",
+        [id, `Admin ${letra}`, `admin-${letra}-${tag}@teste.invalid`]
+      )).rows[0].id;
+      return { id, a: await admin('a'), b: await admin('b') };
+    };
+
+    const reqDe = (empresa, atorId, extra) => ({
+      empresaId: empresa,
+      usuario: { id: atorId, papel: 'administrador', email: `ator-${atorId}@pg.invalid`, empresa_id: empresa },
+      auditContext: {},
+      ...extra
+    });
+
+    // Segura as linhas dos admins numa transação do próprio teste, dispara as duas operações e só solta
+    // depois que as duas estão paradas esperando lock: as duas leem o estado "2 admins" ao mesmo tempo.
+    const emCorrida = async (empresa, operacoes) => {
+      const trava = await mockPool.connect();
+      try {
+        await trava.query('BEGIN');
+        await trava.query('SELECT id FROM usuarios WHERE empresa_id = $1 FOR UPDATE', [empresa]);
+        const pendentes = operacoes.map((op) => op());
+        for (let i = 0; i < 100; i += 1) {
+          const { n } = (await mockPool.query(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+          )).rows[0];
+          if (n >= 2) break;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        await trava.query('COMMIT');
+        return await Promise.all(pendentes);
+      } finally {
+        trava.release();
+      }
+    };
+
+    const adminsAtivos = async (empresa) => (await mockPool.query(
+      "SELECT count(*)::int AS n FROM usuarios WHERE empresa_id = $1 AND ativo = TRUE AND papel = 'administrador'", [empresa]
+    )).rows[0].n;
+
+    it('dois admins rebaixando um ao outro ao mesmo tempo: só um passa e a empresa mantém um admin', async () => {
+      const e = await criarEmpresaComDoisAdmins();
+
+      const resultados = await emCorrida(e.id, [
+        () => chamar(usuariosController.editar, reqDe(e.id, e.a, { params: { id: e.b }, body: { papel: 'funcionario' } })),
+        () => chamar(usuariosController.editar, reqDe(e.id, e.b, { params: { id: e.a }, body: { papel: 'funcionario' } }))
+      ]);
+
+      expect(resultados.filter((r) => r.status === 200)).toHaveLength(1);
+      expect(resultados.filter((r) => r.erro?.code === 'ULTIMO_ADMIN_PROIBIDO')).toHaveLength(1);
+      expect(await adminsAtivos(e.id)).toBe(1);
+    });
+
+    it('rebaixar um e desativar o outro ao mesmo tempo também deixa um admin ativo', async () => {
+      const e = await criarEmpresaComDoisAdmins();
+
+      const resultados = await emCorrida(e.id, [
+        () => chamar(usuariosController.editar, reqDe(e.id, e.a, { params: { id: e.b }, body: { papel: 'funcionario' } })),
+        () => chamar(usuariosController.alternarStatus, reqDe(e.id, e.b, { params: { id: e.a }, body: { ativo: false } }))
+      ]);
+
+      expect(resultados.filter((r) => r.erro?.code === 'ULTIMO_ADMIN_PROIBIDO')).toHaveLength(1);
+      expect(await adminsAtivos(e.id)).toBe(1);
+    });
+  });
 });

@@ -8,7 +8,7 @@ const {
 } = require('../controllers/estoqueController');
 const auth = require('../middlewares/auth');
 const tenant = require('../middlewares/tenant');
-const { requireRole } = require('../middlewares/authorize');
+const { requireRole, PAPEIS_ADMIN_EMPRESA } = require('../middlewares/authorize');
 const validate = require('../middlewares/validate');
 const { confirmarAtualizacaoEstoqueSchema } = require('../validators/schemas');
 const { ValidationError } = require('../errors/AppError');
@@ -31,7 +31,7 @@ const upload = multer({
 // Importação operacional limitada à empresa autenticada.
 router.use(auth);
 router.use(tenant);
-router.use(requireRole('funcionario', 'administrador', 'gestor', 'admin'));
+router.use(requireRole('funcionario', ...PAPEIS_ADMIN_EMPRESA));
 
 // POST /api/estoque/upload-pdf — Upload e retorno da prévia de atualização
 router.post('/upload-pdf', upload.single('arquivo'), uploadPdf);

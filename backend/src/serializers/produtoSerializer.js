@@ -2,10 +2,10 @@
  * Serializador Blindado para Produtos
  * Regra: Funcionário NUNCA recebe estoque_atual em listagens ou buscas.
  */
+const { ehAdminEmpresa } = require('../middlewares/authorize');
 
 function isAdministrador(usuario = {}) {
-  const p = (usuario.papel || '').toLowerCase();
-  return p === 'administrador' || p === 'gestor' || p === 'admin' || p === 'super_admin';
+  return ehAdminEmpresa(usuario.papel) || (usuario.papel || '').toLowerCase() === 'super_admin';
 }
 
 function serializeProduto(produto, usuario) {
